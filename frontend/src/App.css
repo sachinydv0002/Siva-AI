@@ -653,11 +653,13 @@ textarea:focus-visible { outline: 2px solid var(--app-coral); outline-offset: 3p
     border-radius: 0 20px 20px 0;
     background: rgba(49, 48, 53, .98);
     box-shadow: var(--app-shadow);
-    transform: translateX(-105%);
+    overscroll-behavior: contain;
+    transform: translate3d(-100%, 0, 0);
+    will-change: transform;
     transition: transform 220ms ease;
   }
-  .app.mobile-nav-visible .app-sidebar { transform: translateX(0); }
-  .app .sidebar-scroll-area { min-height: 0; overflow-x: hidden; overflow-y: auto; }
+  .app.mobile-nav-visible .app-sidebar { transform: translate3d(0, 0, 0); }
+  .app .sidebar-scroll-area { flex: 1 1 0; min-height: 0; overflow-x: hidden; overflow-y: auto; }
   .app.sidebar-closed.mobile-nav-visible .app-sidebar .sidebar-new-chat,
   .app.sidebar-closed.mobile-nav-visible .app-sidebar .nav-rail-item { justify-content: flex-start; padding: 0 12px; }
   .app .sidebar-new-chat span,
