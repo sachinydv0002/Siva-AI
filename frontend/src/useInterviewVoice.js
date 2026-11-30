@@ -20,66 +20,127 @@ function normalizeWords(value) {
 
 function getSpeechLanguage(text) {
   if (/[\u0900-\u097f]/u.test(text)) return 'hi-IN'
+
   const hindiMarkers = new Set([
-    'aap', 'aapka', 'aapki', 'aapke', 'hai', 'hain', 'hoon', 'hu', 'kya',
-    'kaise', 'kyon', 'mera', 'meri', 'mere', 'mujhe', 'main', 'mein',
-    'nahi', 'nahin', 'karna', 'karen', 'karo', 'ke', 'ki', 'ko', 'se',
-    'tha', 'thi', 'the', 'tum', 'aur', 'accha', 'achha', 'bahut',
+    'aap',
+    'aapka',
+    'aapki',
+    'aapke',
+    'hai',
+    'hain',
+    'hoon',
+    'hu',
+    'kya',
+    'kaise',
+    'kyon',
+    'mera',
+    'meri',
+    'mere',
+    'mujhe',
+    'main',
+    'mein',
+    'nahi',
+    'nahin',
+    'karna',
+    'karen',
+    'karo',
+    'ke',
+    'ki',
+    'ko',
+    'se',
+    'tha',
+    'thi',
+    'the',
+    'tum',
+    'aur',
+    'accha',
+    'achha',
+    'bahut',
   ])
-  const markerCount = normalizeWords(text).filter((word) => hindiMarkers.has(word)).length
+
+  const markerCount = normalizeWords(text).filter((word) =>
+    hindiMarkers.has(word)
+  ).length
+
   return markerCount >= 2 ? 'hi-IN' : 'en-IN'
 }
 
 function selectSpeechVoice(locale) {
   const voices = window.speechSynthesis?.getVoices?.() ?? []
   const normalizedLocale = locale.toLowerCase()
-  return voices.find((voice) => (voice.lang ?? '').toLowerCase() === normalizedLocale)
-    ?? voices.find((voice) => (voice.lang ?? '').toLowerCase().startsWith(normalizedLocale.slice(0, 2)))
-    ?? null
+
+  return (
+    voices.find(
+      (voice) => (voice.lang ?? '').toLowerCase() === normalizedLocale
+    ) ??
+    voices.find((voice) =>
+      (voice.lang ?? '')
+        .toLowerCase()
+        .startsWith(normalizedLocale.slice(0, 2))
+    ) ??
+    null
+  )
 }
 
 function isExpectedRecognitionError(error) {
   return error?.name === 'InvalidStateError'
 }
 
-export default function useInterviewVoice({ messages, isStreaming, onSendMessage }) {
+export default function useInterviewVoice({
+  messages,
+  isStreaming,
+  onSendMessage,
+}) {
   const [microphoneEnabled, setMicrophoneEnabled] = useState(false)
   const [speakerEnabled, setSpeakerEnabled] = useState(true)
   const [voiceState, setVoiceState] = useState('idle')
   const [partialTranscript, setPartialTranscript] = useState('')
   const [notice, setNotice] = useState('')
+
   const recognitionRef = useRef(null)
   const recognitionRunningRef = useRef(false)
+
   const microphoneStreamRef = useRef(null)
   const audioContextRef = useRef(null)
   const microphoneSourceRef = useRef(null)
   const microphoneAnalyserRef = useRef(null)
   const microphoneSamplesRef = useRef(null)
+
   const bargeInFrameRef = useRef(null)
   const bargeInSpeechStartedAtRef = useRef(null)
+
   const currentUtteranceRef = useRef(null)
   const intentionalStopRef = useRef(null)
+
   const restartTimerRef = useRef(null)
   const speechEndTimerRef = useRef(null)
+
   const microphoneEnabledRef = useRef(false)
   const speakerEnabledRef = useRef(true)
   const shouldListenRef = useRef(false)
+
   const sessionActiveRef = useRef(false)
   const endedRef = useRef(false)
   const mountedRef = useRef(false)
+
   const sivaSpeakingRef = useRef(false)
+
   const processingRef = useRef(isStreaming)
   const isStreamingRef = useRef(isStreaming)
   const wasStreamingRef = useRef(isStreaming)
+
   const awaitingResponseRef = useRef(false)
   const candidateSpeakingRef = useRef(false)
   const speechEndedRef = useRef(false)
   const turnSubmittedRef = useRef(false)
+
   const finalTranscriptRef = useRef('')
   const interimTranscriptRef = useRef('')
+
   const recognitionGenerationRef = useRef(0)
   const recognitionStartedAtRef = useRef(0)
   const restartAttemptsRef = useRef(0)
+
   const onSendMessageRef = useRef(onSendMessage)
   const startRecognitionRef = useRef(() => {})
   const speakResponseRef = useRef(() => {})
@@ -92,6 +153,7 @@ export default function useInterviewVoice({ messages, isStreaming, onSendMessage
   function clearSpeechTimers() {
     window.clearTimeout(restartTimerRef.current)
     window.clearTimeout(speechEndTimerRef.current)
+
     restartTimerRef.current = null
     speechEndTimerRef.current = null
   }
@@ -101,51 +163,75 @@ export default function useInterviewVoice({ messages, isStreaming, onSendMessage
       window.cancelAnimationFrame(bargeInFrameRef.current)
       bargeInFrameRef.current = null
     }
+
     bargeInSpeechStartedAtRef.current = null
   }
 
   function releaseMicrophoneCapture() {
     stopBargeInMonitor()
+
     microphoneSourceRef.current?.disconnect()
     microphoneSourceRef.current = null
+
     microphoneAnalyserRef.current = null
     microphoneSamplesRef.current = null
 
     const audioContext = audioContextRef.current
     audioContextRef.current = null
+
     if (audioContext && audioContext.state !== 'closed') {
       audioContext.close().catch((error) => {
-        console.error('Unable to close Interview Mode audio context:', error)
+        console.error(
+          'Unable to close Interview Mode audio context:',
+          error
+        )
       })
     }
 
-    microphoneStreamRef.current?.getTracks().forEach((track) => track.stop())
+    microphoneStreamRef.current
+      ?.getTracks()
+      .forEach((track) => track.stop())
+
     microphoneStreamRef.current = null
   }
 
   function inspectMicrophoneForBargeIn(timestamp) {
     bargeInFrameRef.current = null
+
     const analyser = microphoneAnalyserRef.current
     const samples = microphoneSamplesRef.current
+
     if (
-      !analyser
-      || !samples
-      || !sivaSpeakingRef.current
-      || !microphoneEnabledRef.current
-      || !sessionActiveRef.current
-      || endedRef.current
-    ) return
+      !analyser ||
+      !samples ||
+      !sivaSpeakingRef.current ||
+      !microphoneEnabledRef.current ||
+      !sessionActiveRef.current ||
+      endedRef.current
+    ) {
+      return
+    }
 
     analyser.getByteTimeDomainData(samples)
+
     let squaredTotal = 0
+
     for (let index = 0; index < samples.length; index += 1) {
       const amplitude = (samples[index] - 128) / 128
       squaredTotal += amplitude * amplitude
     }
+
     const rms = Math.sqrt(squaredTotal / samples.length)
+
     if (rms >= BARGE_IN_RMS_THRESHOLD) {
-      if (bargeInSpeechStartedAtRef.current === null) bargeInSpeechStartedAtRef.current = timestamp
-      if (timestamp - bargeInSpeechStartedAtRef.current >= BARGE_IN_CONFIRMATION_MS) {
+      if (bargeInSpeechStartedAtRef.current === null) {
+        bargeInSpeechStartedAtRef.current = timestamp
+      }
+
+      if (
+        timestamp - bargeInSpeechStartedAtRef.current >=
+        BARGE_IN_CONFIRMATION_MS
+      ) {
         interruptSpeech()
         return
       }
@@ -153,54 +239,88 @@ export default function useInterviewVoice({ messages, isStreaming, onSendMessage
       bargeInSpeechStartedAtRef.current = null
     }
 
-    bargeInFrameRef.current = window.requestAnimationFrame(inspectMicrophoneForBargeIn)
+    bargeInFrameRef.current = window.requestAnimationFrame(
+      inspectMicrophoneForBargeIn
+    )
   }
 
   function startBargeInMonitor() {
-    if (!microphoneAnalyserRef.current || !microphoneSamplesRef.current) {
-      setNotice('Voice interruption detection is unavailable. You can speak after Siva finishes.')
+    if (
+      !microphoneAnalyserRef.current ||
+      !microphoneSamplesRef.current
+    ) {
+      setNotice(
+        'Voice interruption detection is unavailable. You can speak after Siva finishes.'
+      )
       return
     }
+
     stopBargeInMonitor()
+
     const context = audioContextRef.current
+
     const beginMonitoring = () => {
       if (
-        sivaSpeakingRef.current
-        && microphoneEnabledRef.current
-        && sessionActiveRef.current
-        && !endedRef.current
-        && bargeInFrameRef.current === null
+        sivaSpeakingRef.current &&
+        microphoneEnabledRef.current &&
+        sessionActiveRef.current &&
+        !endedRef.current &&
+        bargeInFrameRef.current === null
       ) {
-        bargeInFrameRef.current = window.requestAnimationFrame(inspectMicrophoneForBargeIn)
+        bargeInFrameRef.current = window.requestAnimationFrame(
+          inspectMicrophoneForBargeIn
+        )
       }
     }
+
     if (context?.state === 'suspended') {
-      context.resume().then(beginMonitoring).catch((error) => {
-        console.error('Unable to resume Interview Mode audio monitoring:', error)
-        setNotice('Voice interruption detection is unavailable. You can speak after Siva finishes.')
-      })
+      context
+        .resume()
+        .then(beginMonitoring)
+        .catch((error) => {
+          console.error(
+            'Unable to resume Interview Mode audio monitoring:',
+            error
+          )
+
+          setNotice(
+            'Voice interruption detection is unavailable. You can speak after Siva finishes.'
+          )
+        })
+
       return
     }
+
     beginMonitoring()
   }
 
   function isCurrentSession(generation) {
-    return mountedRef.current
-      && sessionActiveRef.current
-      && !endedRef.current
-      && generation === recognitionGenerationRef.current
+    return (
+      mountedRef.current &&
+      sessionActiveRef.current &&
+      !endedRef.current &&
+      generation === recognitionGenerationRef.current
+    )
   }
 
   function stopRecognition(reason, abort = false) {
     const recognition = recognitionRef.current
+
     if (!recognition) return
 
-    intentionalStopRef.current = { instance: recognition, reason }
+    intentionalStopRef.current = {
+      instance: recognition,
+      reason,
+    }
+
     try {
       recognition.stop()
     } catch (error) {
       if (!isExpectedRecognitionError(error)) {
-        console.error('Unable to stop Interview Mode speech recognition:', error)
+        console.error(
+          'Unable to stop Interview Mode speech recognition:',
+          error
+        )
       }
     }
 
@@ -209,7 +329,10 @@ export default function useInterviewVoice({ messages, isStreaming, onSendMessage
         recognition.abort()
       } catch (error) {
         if (!isExpectedRecognitionError(error)) {
-          console.error('Unable to abort Interview Mode speech recognition:', error)
+          console.error(
+            'Unable to abort Interview Mode speech recognition:',
+            error
+          )
         }
       }
     }
@@ -217,18 +340,25 @@ export default function useInterviewVoice({ messages, isStreaming, onSendMessage
 
   function discardRecognition() {
     const recognition = recognitionRef.current
+
     if (!recognition) return
+
     recognitionGenerationRef.current += 1
     recognitionRef.current = null
     recognitionRunningRef.current = false
     intentionalStopRef.current = null
+
     window.clearTimeout(restartTimerRef.current)
     restartTimerRef.current = null
+
     try {
       recognition.abort()
     } catch (error) {
       if (!isExpectedRecognitionError(error)) {
-        console.error('Unable to discard Interview Mode speech recognition:', error)
+        console.error(
+          'Unable to discard Interview Mode speech recognition:',
+          error
+        )
       }
     }
   }
@@ -236,74 +366,123 @@ export default function useInterviewVoice({ messages, isStreaming, onSendMessage
   function cancelSpeech() {
     currentUtteranceRef.current = null
     sivaSpeakingRef.current = false
+
     stopBargeInMonitor()
+
     window.speechSynthesis?.cancel()
   }
 
   function interruptSpeech() {
     if (!sivaSpeakingRef.current) return
+
     cancelSpeech()
+
     candidateSpeakingRef.current = true
     speechEndedRef.current = false
+
     setVoiceState('candidate-speaking')
-    if (microphoneEnabledRef.current && shouldListenRef.current) startRecognitionRef.current()
+
+    if (
+      microphoneEnabledRef.current &&
+      shouldListenRef.current
+    ) {
+      startRecognitionRef.current()
+    }
   }
 
   function appendFinalTranscript(text) {
     const segment = text.trim()
+
     if (!segment) return
+
     const current = finalTranscriptRef.current.trim()
+
     const normalizedCurrent = normalizeWords(current).join(' ')
     const normalizedSegment = normalizeWords(segment).join(' ')
-    if (!normalizedSegment || normalizedCurrent.endsWith(normalizedSegment)) return
-    finalTranscriptRef.current = `${current}${current ? ' ' : ''}${segment}`
+
+    if (
+      !normalizedSegment ||
+      normalizedCurrent.endsWith(normalizedSegment)
+    ) {
+      return
+    }
+
+    finalTranscriptRef.current = `${current}${
+      current ? ' ' : ''
+    }${segment}`
   }
 
   function submitAnswer() {
     const answer = finalTranscriptRef.current.trim()
+
     if (
-      !answer
-      || turnSubmittedRef.current
-      || processingRef.current
-      || isStreamingRef.current
-      || sivaSpeakingRef.current
-      || endedRef.current
-      || !sessionActiveRef.current
-    ) return
+      !answer ||
+      turnSubmittedRef.current ||
+      processingRef.current ||
+      isStreamingRef.current ||
+      sivaSpeakingRef.current ||
+      endedRef.current ||
+      !sessionActiveRef.current
+    ) {
+      return
+    }
 
     turnSubmittedRef.current = true
     awaitingResponseRef.current = true
     processingRef.current = true
     shouldListenRef.current = false
+
     candidateSpeakingRef.current = false
     speechEndedRef.current = false
+
     finalTranscriptRef.current = ''
     interimTranscriptRef.current = ''
+
     setPartialTranscript('')
     setVoiceState('processing')
+
     stopRecognition('processing')
-    onSendMessageRef.current(answer, 'interview', [], { focusComposer: false })
+
+    onSendMessageRef.current(
+      answer,
+      'interview',
+      [],
+      { focusComposer: false }
+    )
   }
 
   function scheduleSpeechEnd() {
     window.clearTimeout(speechEndTimerRef.current)
+
     if (
-      !candidateSpeakingRef.current
-      || sivaSpeakingRef.current
-      || processingRef.current
-      || endedRef.current
-    ) return
+      !candidateSpeakingRef.current ||
+      sivaSpeakingRef.current ||
+      processingRef.current ||
+      endedRef.current
+    ) {
+      return
+    }
 
     speechEndedRef.current = true
+
     speechEndTimerRef.current = window.setTimeout(() => {
       speechEndTimerRef.current = null
-      if (sivaSpeakingRef.current || processingRef.current || endedRef.current) return
+
+      if (
+        sivaSpeakingRef.current ||
+        processingRef.current ||
+        endedRef.current
+      ) {
+        return
+      }
+
       if (finalTranscriptRef.current.trim()) {
         stopRecognition('speech-end')
       } else {
         candidateSpeakingRef.current = false
         speechEndedRef.current = false
         interimTranscriptRef.current = ''
+
         setPartialTranscript('')
         setVoiceState('listening')
       }
@@ -312,162 +491,312 @@ export default function useInterviewVoice({ messages, isStreaming, onSendMessage
 
   function scheduleRecognitionRestart(generation) {
     if (
-      !isCurrentSession(generation)
-      || !shouldListenRef.current
-      || !microphoneEnabledRef.current
-      || sivaSpeakingRef.current
-      || processingRef.current
-      || recognitionRef.current
-      || restartTimerRef.current
-    ) return
-
-    if (restartAttemptsRef.current >= MAX_RECOGNITION_RESTARTS) {
-      shouldListenRef.current = false
-      setMicrophoneState(false)
-      setVoiceState('idle')
-      setNotice('Speech recognition stopped unexpectedly. You can continue with the text composer or turn the microphone on again.')
+      !isCurrentSession(generation) ||
+      !shouldListenRef.current ||
+      !microphoneEnabledRef.current ||
+      sivaSpeakingRef.current ||
+      processingRef.current ||
+      recognitionRef.current ||
+      restartTimerRef.current
+    ) {
       return
     }
 
-    const delay = Math.min(250 * (2 ** restartAttemptsRef.current), 2000)
+    if (
+      restartAttemptsRef.current >=
+      MAX_RECOGNITION_RESTARTS
+    ) {
+      shouldListenRef.current = false
+
+      setMicrophoneState(false)
+      setVoiceState('idle')
+
+      setNotice(
+        'Speech recognition stopped unexpectedly. You can continue with the text composer or turn the microphone on again.'
+      )
+
+      return
+    }
+
+    const delay = Math.min(
+      250 * 2 ** restartAttemptsRef.current,
+      2000
+    )
+
     restartAttemptsRef.current += 1
+
     restartTimerRef.current = window.setTimeout(() => {
       restartTimerRef.current = null
-      if (isCurrentSession(generation)) startRecognitionRef.current()
+
+      if (isCurrentSession(generation)) {
+        startRecognitionRef.current()
+      }
     }, delay)
   }
 
   function startRecognition() {
     const Recognition = getSpeechRecognition()
+
     if (
-      !Recognition
-      || !mountedRef.current
-      || !sessionActiveRef.current
-      || endedRef.current
-      || sivaSpeakingRef.current
-      || !shouldListenRef.current
-      || !microphoneEnabledRef.current
-      || processingRef.current
-      || recognitionRef.current
-    ) return false
+      !Recognition ||
+      !mountedRef.current ||
+      !sessionActiveRef.current ||
+      endedRef.current ||
+      sivaSpeakingRef.current ||
+      !shouldListenRef.current ||
+      !microphoneEnabledRef.current ||
+      processingRef.current ||
+      recognitionRef.current
+    ) {
+      return false
+    }
 
     window.clearTimeout(restartTimerRef.current)
     restartTimerRef.current = null
+
     const generation = recognitionGenerationRef.current
+
     let recognition
+
     try {
       recognition = new Recognition()
     } catch (error) {
       if (!isExpectedRecognitionError(error)) {
-        console.error('Unable to create Interview Mode speech recognition:', error)
+        console.error(
+          'Unable to create Interview Mode speech recognition:',
+          error
+        )
       }
+
       shouldListenRef.current = false
+
       setMicrophoneState(false)
       setVoiceState('idle')
-      setNotice('Speech recognition could not start. You can continue with the text composer.')
+
+      setNotice(
+        'Speech recognition could not start. You can continue with the text composer.'
+      )
+
       return false
     }
+
     let stopReason = null
+
     recognition.continuous = true
     recognition.interimResults = true
     recognition.lang = 'en-IN'
+
     recognitionRef.current = recognition
     recognitionRunningRef.current = false
 
     recognition.onstart = () => {
-      if (!isCurrentSession(generation) || recognitionRef.current !== recognition) return
+      if (
+        !isCurrentSession(generation) ||
+        recognitionRef.current !== recognition
+      ) {
+        return
+      }
+
       recognitionRunningRef.current = true
       recognitionStartedAtRef.current = Date.now()
+
       if (!sivaSpeakingRef.current) {
-        setVoiceState(candidateSpeakingRef.current ? 'candidate-speaking' : 'listening')
+        setVoiceState(
+          candidateSpeakingRef.current
+            ? 'candidate-speaking'
+            : 'listening'
+        )
       }
     }
 
     recognition.onresult = (event) => {
-      if (!isCurrentSession(generation) || recognitionRef.current !== recognition || sivaSpeakingRef.current) return
+      if (
+        !isCurrentSession(generation) ||
+        recognitionRef.current !== recognition ||
+        sivaSpeakingRef.current
+      ) {
+        return
+      }
+
       const speechHadEnded = speechEndedRef.current
+
       let interim = ''
       let receivedCandidateSpeech = false
       let receivedFinalTranscript = false
 
-      for (let index = event.resultIndex; index < event.results.length; index += 1) {
+      for (
+        let index = event.resultIndex;
+        index < event.results.length;
+        index += 1
+      ) {
         const result = event.results[index]
-        const transcript = result[0]?.transcript?.trim() ?? ''
+
+        const transcript =
+          result[0]?.transcript?.trim() ?? ''
+
         if (!transcript) continue
+
         receivedCandidateSpeech = true
         candidateSpeakingRef.current = true
         speechEndedRef.current = false
-        window.clearTimeout(speechEndTimerRef.current)
+
+        window.clearTimeout(
+          speechEndTimerRef.current
+        )
+
         speechEndTimerRef.current = null
+
         if (result.isFinal) {
           appendFinalTranscript(transcript)
           receivedFinalTranscript = true
+        } else {
+          interim += `${transcript} `
         }
-        else interim += `${transcript} `
       }
 
       if (receivedCandidateSpeech) {
         interimTranscriptRef.current = interim.trim()
-        setPartialTranscript(`${finalTranscriptRef.current} ${interimTranscriptRef.current}`.trim())
+
+        setPartialTranscript(
+          `${finalTranscriptRef.current} ${interimTranscriptRef.current}`.trim()
+        )
+
         setVoiceState('candidate-speaking')
-        if (receivedFinalTranscript && speechHadEnded) scheduleSpeechEnd()
+
+        if (
+          receivedFinalTranscript &&
+          speechHadEnded
+        ) {
+          scheduleSpeechEnd()
+        }
       }
     }
 
     recognition.onspeechstart = () => {
-      if (!isCurrentSession(generation) || recognitionRef.current !== recognition || sivaSpeakingRef.current) return
+      if (
+        !isCurrentSession(generation) ||
+        recognitionRef.current !== recognition ||
+        sivaSpeakingRef.current
+      ) {
+        return
+      }
+
       speechEndedRef.current = false
-      window.clearTimeout(speechEndTimerRef.current)
+
+      window.clearTimeout(
+        speechEndTimerRef.current
+      )
+
       speechEndTimerRef.current = null
     }
 
     recognition.onspeechend = () => {
       if (
-        !isCurrentSession(generation)
-        || recognitionRef.current !== recognition
-        || sivaSpeakingRef.current
-        || processingRef.current
-      ) return
-      if (candidateSpeakingRef.current && (finalTranscriptRef.current.trim() || interimTranscriptRef.current.trim())) {
+        !isCurrentSession(generation) ||
+        recognitionRef.current !== recognition ||
+        sivaSpeakingRef.current ||
+        processingRef.current
+      ) {
+        return
+      }
+
+      if (
+        candidateSpeakingRef.current &&
+        (
+          finalTranscriptRef.current.trim() ||
+          interimTranscriptRef.current.trim()
+        )
+      ) {
         scheduleSpeechEnd()
       }
     }
 
     recognition.onerror = (event) => {
-      if (!isCurrentSession(generation) || recognitionRef.current !== recognition) return
-      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+      if (
+        !isCurrentSession(generation) ||
+        recognitionRef.current !== recognition
+      ) {
+        return
+      }
+
+      if (
+        event.error === 'not-allowed' ||
+        event.error === 'service-not-allowed'
+      ) {
         shouldListenRef.current = false
+
         setMicrophoneState(false)
         setVoiceState('idle')
-        setNotice('Microphone permission was denied. Continue with the text composer or enable the microphone in browser settings.')
-      } else if (event.error === 'audio-capture' || event.error === 'network') {
+
+        setNotice(
+          'Microphone permission was denied. Continue with the text composer or enable the microphone in browser settings.'
+        )
+      } else if (
+        event.error === 'audio-capture' ||
+        event.error === 'network'
+      ) {
         shouldListenRef.current = false
+
         setMicrophoneState(false)
         setVoiceState('idle')
-        setNotice('Speech recognition is unavailable. You can continue with the text composer.')
+
+        setNotice(
+          'Speech recognition is unavailable. You can continue with the text composer.'
+        )
       }
     }
 
     recognition.onend = () => {
-      const intentionalStop = intentionalStopRef.current?.instance === recognition
-        ? intentionalStopRef.current.reason
-        : stopReason
+      const intentionalStop =
+        intentionalStopRef.current?.instance === recognition
+          ? intentionalStopRef.current.reason
+          : stopReason
+
       if (recognitionRef.current === recognition) {
         recognitionRef.current = null
         recognitionRunningRef.current = false
       }
-      if (intentionalStopRef.current?.instance === recognition) intentionalStopRef.current = null
+
+      if (
+        intentionalStopRef.current?.instance === recognition
+      ) {
+        intentionalStopRef.current = null
+      }
+
       if (!isCurrentSession(generation)) return
 
-      const ranFor = Date.now() - recognitionStartedAtRef.current
-      if (ranFor > 5000) restartAttemptsRef.current = 0
-      if (intentionalStop === 'end' || intentionalStop === 'unmount' || intentionalStop === 'mute') return
-      if (intentionalStop === 'processing' || processingRef.current || isStreamingRef.current) return
+      const ranFor =
+        Date.now() - recognitionStartedAtRef.current
+
+      if (ranFor > 5000) {
+        restartAttemptsRef.current = 0
+      }
+
+      if (
+        intentionalStop === 'end' ||
+        intentionalStop === 'unmount' ||
+        intentionalStop === 'mute'
+      ) {
+        return
+      }
+
+      if (
+        intentionalStop === 'processing' ||
+        processingRef.current ||
+        isStreamingRef.current
+      ) {
+        return
+      }
+
       if (sivaSpeakingRef.current) {
         scheduleRecognitionRestart(generation)
         return
       }
-      if (finalTranscriptRef.current.trim() && candidateSpeakingRef.current) {
+
+      if (
+        finalTranscriptRef.current.trim() &&
+        candidateSpeakingRef.current
+      ) {
         submitAnswer()
         return
       }
@@ -476,11 +805,17 @@ export default function useInterviewVoice({ messages, isStreaming, onSendMessage
         interimTranscriptRef.current = ''
         setPartialTranscript('')
       }
-      if (speechEndedRef.current && !finalTranscriptRef.current.trim()) {
+
+      if (
+        speechEndedRef.current &&
+        !finalTranscriptRef.current.trim()
+      ) {
         candidateSpeakingRef.current = false
         speechEndedRef.current = false
+
         setVoiceState('listening')
       }
+
       scheduleRecognitionRestart(generation)
     }
 
@@ -490,13 +825,23 @@ export default function useInterviewVoice({ messages, isStreaming, onSendMessage
     } catch (error) {
       recognitionRef.current = null
       recognitionRunningRef.current = false
+
       if (!isExpectedRecognitionError(error)) {
-        console.error('Interview speech recognition failed to start:', error)
+        console.error(
+          'Interview speech recognition failed to start:',
+          error
+        )
       }
+
       shouldListenRef.current = false
+
       setMicrophoneState(false)
       setVoiceState('idle')
-      setNotice('Speech recognition could not start. You can continue with the text composer.')
+
+      setNotice(
+        'Speech recognition could not start. You can continue with the text composer.'
+      )
+
       return false
     }
   }
@@ -509,55 +854,129 @@ export default function useInterviewVoice({ messages, isStreaming, onSendMessage
       .replace(/[`*_>#]/g, '')
       .replace(/\s+/g, ' ')
       .trim()
-    if (!cleanText || !window.speechSynthesis || !window.SpeechSynthesisUtterance) {
-      setNotice('Text-to-speech is not supported in this browser. You can continue with text or enable speech recognition.')
-      if (microphoneEnabledRef.current && sessionActiveRef.current) startRecognitionRef.current()
-      else setVoiceState('idle')
+
+    if (
+      !cleanText ||
+      !window.speechSynthesis ||
+      !window.SpeechSynthesisUtterance
+    ) {
+      setNotice(
+        'Text-to-speech is not supported in this browser. You can continue with text or enable speech recognition.'
+      )
+
+      if (
+        microphoneEnabledRef.current &&
+        sessionActiveRef.current
+      ) {
+        startRecognitionRef.current()
+      } else {
+        setVoiceState('idle')
+      }
+
       return
     }
 
     cancelSpeech()
+
     sivaSpeakingRef.current = true
-    if (microphoneEnabledRef.current && sessionActiveRef.current) {
+
+    if (
+      microphoneEnabledRef.current &&
+      sessionActiveRef.current
+    ) {
       shouldListenRef.current = true
       discardRecognition()
     }
+
     const language = getSpeechLanguage(cleanText)
-    const utterance = new window.SpeechSynthesisUtterance(cleanText)
+
+    const utterance =
+      new window.SpeechSynthesisUtterance(cleanText)
+
     const voice = selectSpeechVoice(language)
+
     utterance.lang = language
-    if (voice) utterance.voice = voice
+
+    if (voice) {
+      utterance.voice = voice
+    }
+
     currentUtteranceRef.current = utterance
+
     setVoiceState('speaking')
 
     utterance.onstart = () => {
-      if (currentUtteranceRef.current !== utterance || endedRef.current) return
+      if (
+        currentUtteranceRef.current !== utterance ||
+        endedRef.current
+      ) {
+        return
+      }
+
       sivaSpeakingRef.current = true
       setVoiceState('speaking')
-      if (microphoneEnabledRef.current) startBargeInMonitor()
+
+      if (microphoneEnabledRef.current) {
+        startBargeInMonitor()
+      }
     }
+
     utterance.onend = () => {
-      if (currentUtteranceRef.current !== utterance) return
+      if (
+        currentUtteranceRef.current !== utterance
+      ) {
+        return
+      }
+
       currentUtteranceRef.current = null
       sivaSpeakingRef.current = false
+
       stopBargeInMonitor()
-      if (!sessionActiveRef.current || endedRef.current) return
-      if (microphoneEnabledRef.current && shouldListenRef.current) {
+
+      if (
+        !sessionActiveRef.current ||
+        endedRef.current
+      ) {
+        return
+      }
+
+      if (
+        microphoneEnabledRef.current &&
+        shouldListenRef.current
+      ) {
         setVoiceState('listening')
         startRecognitionRef.current()
       } else {
         setVoiceState('idle')
       }
     }
+
     utterance.onerror = (event) => {
-      if (currentUtteranceRef.current !== utterance) return
+      if (
+        currentUtteranceRef.current !== utterance
+      ) {
+        return
+      }
+
       currentUtteranceRef.current = null
       sivaSpeakingRef.current = false
+
       stopBargeInMonitor()
-      if (event.error !== 'canceled' && event.error !== 'interrupted') {
-        setNotice('Siva could not play the spoken response. The text transcript is still available.')
+
+      if (
+        event.error !== 'canceled' &&
+        event.error !== 'interrupted'
+      ) {
+        setNotice(
+          'Siva could not play the spoken response. The text transcript is still available.'
+        )
       }
-      if (sessionActiveRef.current && !endedRef.current && microphoneEnabledRef.current) {
+
+      if (
+        sessionActiveRef.current &&
+        !endedRef.current &&
+        microphoneEnabledRef.current
+      ) {
         setVoiceState('listening')
         startRecognitionRef.current()
       } else {
@@ -570,142 +989,138 @@ export default function useInterviewVoice({ messages, isStreaming, onSendMessage
     } catch (error) {
       currentUtteranceRef.current = null
       sivaSpeakingRef.current = false
+
       stopBargeInMonitor()
+
       if (!isExpectedRecognitionError(error)) {
-        console.error('Unable to speak Interview Mode response:', error)
+        console.error(
+          'Unable to speak Interview Mode response:',
+          error
+        )
       }
-      setNotice('Siva could not play the spoken response. The text transcript is still available.')
-      if (microphoneEnabledRef.current && sessionActiveRef.current) startRecognitionRef.current()
-      else setVoiceState('idle')
+
+      setNotice(
+        'Siva could not play the spoken response. The text transcript is still available.'
+      )
+
+      if (
+        microphoneEnabledRef.current &&
+        sessionActiveRef.current
+      ) {
+        startRecognitionRef.current()
+      } else {
+        setVoiceState('idle')
+      }
     }
   }
 
   function beginVoiceSession() {
     recognitionGenerationRef.current += 1
+
     endedRef.current = false
     sessionActiveRef.current = true
     shouldListenRef.current = false
+
     processingRef.current = false
     awaitingResponseRef.current = false
     turnSubmittedRef.current = false
+
     candidateSpeakingRef.current = false
     speechEndedRef.current = false
+
     finalTranscriptRef.current = ''
     interimTranscriptRef.current = ''
+
     restartAttemptsRef.current = 0
+
     clearSpeechTimers()
+
     setPartialTranscript('')
     setNotice('')
   }
 
+  /*
+   * IMPORTANT:
+   *
+   * Chrome/Google SpeechRecognition already owns the microphone.
+   * Opening the same microphone separately through getUserMedia()
+   * can cause:
+   *
+   * "Speech recognition and synthesis from Google cannot record now"
+   *
+   * Therefore SpeechRecognition is the ONLY microphone consumer here.
+   *
+   * The old AudioContext/getUserMedia barge-in monitor has intentionally
+   * been removed from microphone enabling to prevent the microphone
+   * ownership conflict.
+   */
   async function enableMicrophone() {
-    if (!mountedRef.current || !sessionActiveRef.current || endedRef.current) return false
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setMicrophoneState(false)
-      setNotice('Microphone access is not available. You can continue with the text composer.')
+    if (
+      !mountedRef.current ||
+      !sessionActiveRef.current ||
+      endedRef.current
+    ) {
       return false
     }
 
     if (!getSpeechRecognition()) {
       setMicrophoneState(false)
-      setNotice('Speech recognition is not supported in this browser. You can continue with the text composer.')
+
+      setNotice(
+        'Speech recognition is not supported in this browser. You can continue with the text composer.'
+      )
+
       return false
     }
 
-    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext
-    let audioContext = null
-    try {
-      if (AudioContextConstructor) {
-        audioContext = new AudioContextConstructor()
-        await audioContext.resume()
-      }
-    } catch (error) {
-      console.error('Unable to initialize Interview Mode audio monitoring:', error)
-      audioContext?.close().catch((closeError) => {
-        console.error('Unable to close Interview Mode audio context:', closeError)
-      })
-      audioContext = null
-    }
-
-    let microphoneStream
-    try {
-      microphoneStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      })
-    } catch (error) {
-      audioContext?.close().catch((closeError) => {
-        console.error('Unable to close Interview Mode audio context:', closeError)
-      })
-      if (!mountedRef.current || !sessionActiveRef.current || endedRef.current) return false
-      setMicrophoneState(false)
-      setNotice(error.name === 'NotAllowedError'
-        ? 'Microphone permission was denied. You can continue with the text composer.'
-        : 'Microphone is unavailable. You can continue with the text composer.')
-      return false
-    }
-
-    if (!mountedRef.current || !sessionActiveRef.current || endedRef.current) {
-      microphoneStream.getTracks().forEach((track) => track.stop())
-      audioContext?.close().catch((error) => {
-        console.error('Unable to close Interview Mode audio context:', error)
-      })
-      return false
-    }
-
-    microphoneStreamRef.current?.getTracks().forEach((track) => track.stop())
-    audioContextRef.current?.close().catch((error) => {
-      console.error('Unable to close previous Interview Mode audio context:', error)
-    })
-    microphoneStreamRef.current = microphoneStream
-    audioContextRef.current = audioContext
-    if (audioContext) {
-      try {
-        const source = audioContext.createMediaStreamSource(microphoneStream)
-        const analyser = audioContext.createAnalyser()
-        analyser.fftSize = 512
-        analyser.smoothingTimeConstant = 0
-        source.connect(analyser)
-        microphoneSourceRef.current = source
-        microphoneAnalyserRef.current = analyser
-        microphoneSamplesRef.current = new Uint8Array(analyser.fftSize)
-      } catch (error) {
-        console.error('Unable to monitor Interview Mode microphone audio:', error)
-        releaseMicrophoneCapture()
-        setNotice('Voice interruption detection is unavailable. You can speak after Siva finishes.')
-      }
-    } else {
-      setNotice('Voice interruption detection is unavailable. You can speak after Siva finishes.')
-    }
+    // Make absolutely sure no previous getUserMedia capture remains.
+    releaseMicrophoneCapture()
 
     setMicrophoneState(true)
+
     shouldListenRef.current = true
     restartAttemptsRef.current = 0
-    if (audioContext && microphoneAnalyserRef.current) setNotice('')
+
+    setNotice('')
+
     return true
   }
 
   async function toggleMicrophone() {
     if (microphoneEnabledRef.current) {
       setMicrophoneState(false)
+
       shouldListenRef.current = false
       candidateSpeakingRef.current = false
       speechEndedRef.current = false
+
       finalTranscriptRef.current = ''
       interimTranscriptRef.current = ''
+
       clearSpeechTimers()
+
       setPartialTranscript('')
-      if (!sivaSpeakingRef.current) setVoiceState('idle')
+
+      if (!sivaSpeakingRef.current) {
+        setVoiceState('idle')
+      }
+
       discardRecognition()
       releaseMicrophoneCapture()
+
       return
     }
 
     const enabled = await enableMicrophone()
-    if (!enabled || !sessionActiveRef.current || endedRef.current) return
+
+    if (
+      !enabled ||
+      !sessionActiveRef.current ||
+      endedRef.current
+    ) {
+      return
+    }
+
     if (sivaSpeakingRef.current) {
       setVoiceState('speaking')
       startBargeInMonitor()
@@ -716,11 +1131,20 @@ export default function useInterviewVoice({ messages, isStreaming, onSendMessage
 
   function toggleSpeaker() {
     const nextEnabled = !speakerEnabledRef.current
+
     speakerEnabledRef.current = nextEnabled
     setSpeakerEnabled(nextEnabled)
-    if (!nextEnabled && sivaSpeakingRef.current) {
+
+    if (
+      !nextEnabled &&
+      sivaSpeakingRef.current
+    ) {
       cancelSpeech()
-      if (microphoneEnabledRef.current && sessionActiveRef.current) {
+
+      if (
+        microphoneEnabledRef.current &&
+        sessionActiveRef.current
+      ) {
         setVoiceState('listening')
         startRecognitionRef.current()
       } else {
@@ -733,19 +1157,27 @@ export default function useInterviewVoice({ messages, isStreaming, onSendMessage
     endedRef.current = true
     sessionActiveRef.current = false
     shouldListenRef.current = false
+
     processingRef.current = false
     awaitingResponseRef.current = false
     turnSubmittedRef.current = true
+
     recognitionGenerationRef.current += 1
+
     clearSpeechTimers()
+
     stopRecognition('end', true)
+
     recognitionRef.current = null
     recognitionRunningRef.current = false
     intentionalStopRef.current = null
+
     cancelSpeech()
     releaseMicrophoneCapture()
+
     finalTranscriptRef.current = ''
     interimTranscriptRef.current = ''
+
     setMicrophoneState(false)
     setPartialTranscript('')
     setVoiceState('idle')
@@ -760,18 +1192,24 @@ export default function useInterviewVoice({ messages, isStreaming, onSendMessage
   useEffect(() => {
     mountedRef.current = true
     endedRef.current = false
+
     return () => {
       mountedRef.current = false
       endedRef.current = true
       sessionActiveRef.current = false
       shouldListenRef.current = false
       processingRef.current = false
+
       recognitionGenerationRef.current += 1
+
       clearSpeechTimers()
+
       stopRecognition('unmount', true)
+
       recognitionRef.current = null
       recognitionRunningRef.current = false
       intentionalStopRef.current = null
+
       cancelSpeech()
       releaseMicrophoneCapture()
     }
@@ -779,38 +1217,88 @@ export default function useInterviewVoice({ messages, isStreaming, onSendMessage
 
   useEffect(() => {
     isStreamingRef.current = isStreaming
+
     if (isStreaming) {
       wasStreamingRef.current = true
       awaitingResponseRef.current = true
       processingRef.current = true
-      if (sivaSpeakingRef.current) cancelSpeech()
-      window.clearTimeout(speechEndTimerRef.current)
+
+      if (sivaSpeakingRef.current) {
+        cancelSpeech()
+      }
+
+      window.clearTimeout(
+        speechEndTimerRef.current
+      )
+
       speechEndTimerRef.current = null
+
       stopRecognition('processing')
+
       return
     }
 
-    if (!wasStreamingRef.current || !awaitingResponseRef.current) return
+    if (
+      !wasStreamingRef.current ||
+      !awaitingResponseRef.current
+    ) {
+      return
+    }
+
     wasStreamingRef.current = false
     awaitingResponseRef.current = false
     processingRef.current = false
     turnSubmittedRef.current = false
+
     candidateSpeakingRef.current = false
     speechEndedRef.current = false
+
     finalTranscriptRef.current = ''
     interimTranscriptRef.current = ''
-    setPartialTranscript('')
-    if (!sessionActiveRef.current || endedRef.current) return
 
-    const response = [...messages].reverse().find((item) => item.sender === 'ai' && item.text?.trim())?.text
-    if (!response || response.startsWith('**Unable to get a response.**')) {
-      if (microphoneEnabledRef.current && shouldListenRef.current) startRecognitionRef.current()
-      else setVoiceState('idle')
+    setPartialTranscript('')
+
+    if (
+      !sessionActiveRef.current ||
+      endedRef.current
+    ) {
       return
     }
-    if (speakerEnabledRef.current) speakResponseRef.current(response)
-    else if (microphoneEnabledRef.current && shouldListenRef.current) startRecognitionRef.current()
-    else setVoiceState('idle')
+
+    const response = [...messages]
+      .reverse()
+      .find(
+        (item) =>
+          item.sender === 'ai' &&
+          item.text?.trim()
+      )?.text
+
+    if (
+      !response ||
+      response.startsWith('**Unable to get a response.**')
+    ) {
+      if (
+        microphoneEnabledRef.current &&
+        shouldListenRef.current
+      ) {
+        startRecognitionRef.current()
+      } else {
+        setVoiceState('idle')
+      }
+
+      return
+    }
+
+    if (speakerEnabledRef.current) {
+      speakResponseRef.current(response)
+    } else if (
+      microphoneEnabledRef.current &&
+      shouldListenRef.current
+    ) {
+      startRecognitionRef.current()
+    } else {
+      setVoiceState('idle')
+    }
   }, [isStreaming, messages])
 
   return {
