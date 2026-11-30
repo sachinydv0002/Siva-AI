@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import ReactMarkdown from 'react-markdown'
 import { useAuth, useClerk, useUser, SignIn, SignUp } from '@clerk/react'
 import {
@@ -226,6 +227,7 @@ function WorkspaceApp({ pathname, navigate }) {
     return initialPageWasWelcome ? 'chat' : (initialAppState?.activeView ?? 'chat')
   })
   const [showLanding, setShowLanding] = useState(() => initialRoute.page === 'landing')
+  const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState(false)
   const [renameOpen, setRenameOpen] = useState(false)
   const [renameDraft, setRenameDraft] = useState('')
   const [renameChatId, setRenameChatId] = useState(null)
@@ -234,6 +236,9 @@ function WorkspaceApp({ pathname, navigate }) {
   const [chatMenuPosition, setChatMenuPosition] = useState({ top: 0, right: 12 })
 
   const textareaRef = useRef(null)
+  const mobileKeyboardOpenRef = useRef(false)
+  const keyboardBaselineHeightRef = useRef(0)
+  const viewportUpdateHandlerRef = useRef(null)
   const messagesContainerRef = useRef(null)
   const abortControllerRef = useRef(null)
   const requestInProgressRef = useRef(false)
@@ -301,7 +306,7 @@ function WorkspaceApp({ pathname, navigate }) {
         setSocialOpen(false)
         closeAccountMenu()
       }
-      if (!event.target.closest?.('.chat-history-wrap')) {
+      if (!event.target.closest?.('.chat-options-menu, .chat-more-button')) {
         setOpenChatMenuId(null)
       }
       if (!event.target.closest?.('.active-chat-actions-wrap')) {
@@ -533,17 +538,46 @@ function WorkspaceApp({ pathname, navigate }) {
     const viewport = window.visualViewport
     if (!viewport) return undefined
 
-    const updateViewportSize = () => {
+    let scrollFrame = 0
+    const updateViewportSize = (preserveLatest = false) => {
       document.documentElement.style.setProperty('--app-visual-viewport-height', `${Math.round(viewport.height)}px`)
       document.documentElement.style.setProperty('--app-visual-viewport-top', `${Math.round(viewport.offsetTop)}px`)
+
+      const supportsTouchInput = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0
+      const baselineHeight = keyboardBaselineHeightRef.current
+      const keyboardOpen = supportsTouchInput && baselineHeight > 0 && viewport.height < baselineHeight - 80
+      if (!supportsTouchInput || (!keyboardOpen && document.activeElement !== textareaRef.current)) {
+        keyboardBaselineHeightRef.current = 0
+      }
+      if (mobileKeyboardOpenRef.current !== keyboardOpen) {
+        mobileKeyboardOpenRef.current = keyboardOpen
+        setMobileKeyboardOpen(keyboardOpen)
+      }
+
+      if (preserveLatest) {
+        if (scrollFrame) window.cancelAnimationFrame(scrollFrame)
+        scrollFrame = window.requestAnimationFrame(() => {
+          scrollFrame = 0
+          const messagesContainer = messagesContainerRef.current
+          if (shouldAutoScrollRef.current && messagesContainer) {
+            messagesContainer.scrollTop = messagesContainer.scrollHeight
+          }
+        })
+      }
     }
 
     updateViewportSize()
-    viewport.addEventListener('resize', updateViewportSize)
-    viewport.addEventListener('scroll', updateViewportSize)
+    viewportUpdateHandlerRef.current = updateViewportSize
+    const handleViewportChange = () => updateViewportSize(true)
+    viewport.addEventListener('resize', handleViewportChange)
+    viewport.addEventListener('scroll', handleViewportChange)
+    window.addEventListener('resize', handleViewportChange)
     return () => {
-      viewport.removeEventListener('resize', updateViewportSize)
-      viewport.removeEventListener('scroll', updateViewportSize)
+      viewport.removeEventListener('resize', handleViewportChange)
+      viewport.removeEventListener('scroll', handleViewportChange)
+      window.removeEventListener('resize', handleViewportChange)
+      if (scrollFrame) window.cancelAnimationFrame(scrollFrame)
+      viewportUpdateHandlerRef.current = null
       document.documentElement.style.removeProperty('--app-visual-viewport-height')
       document.documentElement.style.removeProperty('--app-visual-viewport-top')
     }
@@ -817,9 +851,15 @@ function WorkspaceApp({ pathname, navigate }) {
   }
 
   function toggleNav() {
+    if (isNavExpanded) setOpenChatMenuId(null)
     setIsNavExpanded((previous) => !previous)
     setSocialOpen(false)
     setAccountOpen(false)
+  }
+
+  function closeMobileNav() {
+    setMobileNavOpen(false)
+    setOpenChatMenuId(null)
   }
 
   function handleMobileTouchStart(event) {
@@ -844,7 +884,7 @@ function WorkspaceApp({ pathname, navigate }) {
     const dx = touch.clientX - gesture.startX
     const dy = touch.clientY - gesture.startY
     if (mobileNavOpen && dx < -55 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      setMobileNavOpen(false)
+      closeMobileNav()
       setSocialOpen(false)
       setAccountOpen(false)
       touchGestureRef.current = null
@@ -1159,7 +1199,7 @@ function WorkspaceApp({ pathname, navigate }) {
 
   return (
     <div
-      className={`app ${sidebarExpanded ? 'sidebar-open' : 'sidebar-closed'} ${mobileNavOpen ? 'mobile-nav-visible' : ''} ${socialOpen ? 'social-popover-open' : ''} ${accountOpen ? 'account-popover-open' : ''}`}
+      className={`app ${sidebarExpanded ? 'sidebar-open' : 'sidebar-closed'} ${mobileNavOpen ? 'mobile-nav-visible' : ''} ${socialOpen ? 'social-popover-open' : ''} ${accountOpen ? 'account-popover-open' : ''} ${mobileKeyboardOpen ? 'mobile-keyboard-open' : ''}`}
       onTouchStart={handleMobileTouchStart}
       onTouchMove={handleMobileTouchMove}
       onTouchEnd={handleMobileTouchEnd}
@@ -1177,14 +1217,18 @@ function WorkspaceApp({ pathname, navigate }) {
         onMouseEnter={() => {
           if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) setIsSidebarHovered(true)
         }}
-        onMouseLeave={() => setIsSidebarHovered(false)}
+        onMouseLeave={(event) => {
+          if (event.relatedTarget?.closest?.('.chat-options-menu')) return
+          setIsSidebarHovered(false)
+          if (!isNavExpanded && !mobileNavOpen) setOpenChatMenuId(null)
+        }}
       >
         <button
           type="button"
           className={`brand-header brand-toggle ${sidebarExpanded ? 'expanded' : 'collapsed'}`}
           onClick={() => {
             if (mobileNavOpen) {
-              setMobileNavOpen(false)
+              closeMobileNav()
               setSocialOpen(false)
               setAccountOpen(false)
               return
@@ -1212,7 +1256,7 @@ function WorkspaceApp({ pathname, navigate }) {
 
         <div className="sidebar-scroll-area">
           <div className="sidebar-top">
-            <button type="button" className={`sidebar-new-chat ${activeView === 'chat' ? 'active' : ''}`} onClick={() => { handleNewChat('chat'); setMobileNavOpen(false) }}>
+            <button type="button" className={`sidebar-new-chat ${activeView === 'chat' ? 'active' : ''}`} onClick={() => { handleNewChat('chat'); closeMobileNav() }}>
               <Plus size={18} />
               {(sidebarExpanded || mobileNavOpen) && <span>New chat</span>}
             </button>
@@ -1228,12 +1272,12 @@ function WorkspaceApp({ pathname, navigate }) {
                     if (label === 'Home') {
                       setShowLanding(true)
                       navigate('/')
-                      setMobileNavOpen(false)
+                      closeMobileNav()
                       setSocialOpen(false)
                       setAccountOpen(false)
                     } else if (label === 'Interview Mode') {
                       handleNewChat('interview')
-                      setMobileNavOpen(false)
+                      closeMobileNav()
                       setSocialOpen(false)
                       setAccountOpen(false)
                     }
@@ -1289,7 +1333,7 @@ function WorkspaceApp({ pathname, navigate }) {
                       <button
                         type="button"
                         className={`chat-history ${chat.id === activeChat?.id ? 'active' : ''}`}
-                        onClick={() => { handleSelectChat(chat.id); setMobileNavOpen(false) }}
+                        onClick={() => { handleSelectChat(chat.id); closeMobileNav() }}
                       >
                         {chat.pinned ? <Pin size={14} strokeWidth={1.8} /> : <MessageSquare size={15} strokeWidth={1.7} />}
                         <span>{chat.title}</span>
@@ -1318,8 +1362,20 @@ function WorkspaceApp({ pathname, navigate }) {
                         >
                           <MoreHorizontal size={17} />
                         </button>
-                        {openChatMenuId === chat.id && (
-                          <div className="chat-options-menu" role="menu" aria-label={`Options for ${chat.title}`} style={{ top: chatMenuPosition.top, right: chatMenuPosition.right }}>
+                        {openChatMenuId === chat.id && createPortal(
+                          <div
+                            className="chat-options-menu"
+                            role="menu"
+                            aria-label={`Options for ${chat.title}`}
+                            style={{ top: chatMenuPosition.top, right: chatMenuPosition.right }}
+                            onMouseLeave={(event) => {
+                              if (sidebarRef.current?.contains(event.relatedTarget)) return
+                              if (!isNavExpanded && !mobileNavOpen) {
+                                setIsSidebarHovered(false)
+                                setOpenChatMenuId(null)
+                              }
+                            }}
+                          >
                             <button type="button" role="menuitem" onClick={() => { togglePinnedChat(chat.id); setOpenChatMenuId(null) }}>
                               <Pin size={14} /> {chat.pinned ? 'Unpin chat' : 'Pin chat'}
                             </button>
@@ -1329,7 +1385,8 @@ function WorkspaceApp({ pathname, navigate }) {
                             <button type="button" role="menuitem" className="delete-option" onClick={() => { setDeleteChatId(chat.id); setOpenChatMenuId(null) }}>
                               <Trash2 size={14} /> Delete chat
                             </button>
-                          </div>
+                          </div>,
+                          document.body,
                         )}
                       </div>
                     </div>
@@ -1496,7 +1553,7 @@ function WorkspaceApp({ pathname, navigate }) {
             type="button"
             className="mobile-nav-backdrop"
             aria-label="Close navigation"
-            onClick={() => setMobileNavOpen(false)}
+            onClick={closeMobileNav}
           />
         )}
         {activeChat?.temporary && (
@@ -1722,6 +1779,13 @@ function WorkspaceApp({ pathname, navigate }) {
               value={message}
               onChange={handleChange}
               onKeyDown={handleKeyDown}
+              onFocus={() => {
+                if (!mobileKeyboardOpenRef.current) {
+                  keyboardBaselineHeightRef.current = window.visualViewport?.height ?? window.innerHeight
+                }
+                window.requestAnimationFrame(() => viewportUpdateHandlerRef.current?.())
+              }}
+              onBlur={() => window.requestAnimationFrame(() => viewportUpdateHandlerRef.current?.())}
               rows={1}
               aria-label="Message Siva AI"
             />

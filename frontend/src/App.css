@@ -52,6 +52,16 @@ textarea:focus-visible { outline: 2px solid var(--app-coral); outline-offset: 3p
     radial-gradient(ellipse at 91% 4%, rgba(245, 143, 124, .07), transparent 34rem),
     var(--app-bg);
 }
+.app.mobile-keyboard-open {
+  position: fixed;
+  top: var(--app-visual-viewport-top, 0px);
+  left: 0;
+  width: 100vw;
+  height: var(--app-visual-viewport-height, 100dvh);
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
 .glass {
   border: 1px solid var(--app-border);
   background: rgba(55, 54, 59, .82);

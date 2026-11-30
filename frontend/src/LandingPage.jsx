@@ -43,7 +43,6 @@ const features = [
 ]
 
 const workflow = ['Choose role', 'AI interviewer', 'Answer questions', 'Get feedback', 'Improve']
-const KEYBOARD_VIEWPORT_THRESHOLD = 80
 
 const productValues = [
   { Icon: Brain, title: 'Personalized', detail: 'Saved memory can retain useful context for signed-in conversations.' },
@@ -65,70 +64,50 @@ function BrandMark({ compact = false }) {
 
 function Composer({ onSend, onAttachment }) {
   const [draft, setDraft] = useState('')
-  const [keyboardPosition, setKeyboardPosition] = useState(null)
   const composerRef = useRef(null)
-  const composerSlotRef = useRef(null)
   const textareaRef = useRef(null)
-  const focusedRef = useRef(false)
-  const blurPendingRef = useRef(false)
-  const focusViewportHeightRef = useRef(0)
-  const schedulePositionRef = useRef(() => {})
+  const scheduleVisibilityCheckRef = useRef(() => {})
 
   useEffect(() => {
     let frame = 0
-    const updatePosition = () => {
-      if (!focusedRef.current) return
+    const keepComposerVisible = () => {
+      if (document.activeElement !== textareaRef.current) return
       if (frame) window.cancelAnimationFrame(frame)
       frame = window.requestAnimationFrame(() => {
         const viewport = window.visualViewport
-        const viewportHeight = viewport?.height ?? window.innerHeight
-        const baselineHeight = focusViewportHeightRef.current
-        if (!baselineHeight || viewportHeight >= baselineHeight - KEYBOARD_VIEWPORT_THRESHOLD) {
-          setKeyboardPosition(null)
-          if (blurPendingRef.current) {
-            focusedRef.current = false
-            blurPendingRef.current = false
-          }
-          return
-        }
-
         const composer = composerRef.current
         if (!composer) return
-        const slotWidth = composerSlotRef.current?.getBoundingClientRect().width
-        const composerHeight = composer.getBoundingClientRect().height
+        const landingPage = composer.closest('.siva-landing')
+        if (!landingPage) return
+
+        const rect = composer.getBoundingClientRect()
         const viewportTop = viewport?.offsetTop ?? 0
-        const viewportLeft = viewport?.offsetLeft ?? 0
-        const viewportWidth = viewport?.width ?? window.innerWidth
-        const viewportBottom = viewportTop + viewportHeight
-        const width = Math.min(slotWidth || composer.getBoundingClientRect().width, 590)
-        const nextPosition = {
-          top: Math.max(viewportTop + 8, viewportBottom - composerHeight - 12),
-          left: viewportLeft + viewportWidth / 2,
-          width,
-          height: composerHeight,
+        const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight)
+        const devicePixel = 1 / Math.max(window.devicePixelRatio || 1, 1)
+        const scrollDelta = rect.bottom > viewportBottom
+          ? rect.bottom - viewportBottom + devicePixel
+          : rect.top < viewportTop
+            ? rect.top - viewportTop - devicePixel
+            : 0
+        if (scrollDelta) {
+          landingPage.scrollBy({
+            top: scrollDelta > 0 ? Math.ceil(scrollDelta) : Math.floor(scrollDelta),
+            behavior: 'auto',
+          })
         }
-        setKeyboardPosition((current) => (
-          current
-          && current.top === nextPosition.top
-          && current.left === nextPosition.left
-          && current.width === nextPosition.width
-          && current.height === nextPosition.height
-            ? current
-            : nextPosition
-        ))
       })
     }
 
-    schedulePositionRef.current = updatePosition
+    scheduleVisibilityCheckRef.current = keepComposerVisible
     const viewport = window.visualViewport
-    viewport?.addEventListener('resize', updatePosition)
-    viewport?.addEventListener('scroll', updatePosition)
-    window.addEventListener('resize', updatePosition)
+    viewport?.addEventListener('resize', keepComposerVisible)
+    viewport?.addEventListener('scroll', keepComposerVisible)
+    window.addEventListener('resize', keepComposerVisible)
     return () => {
       if (frame) window.cancelAnimationFrame(frame)
-      viewport?.removeEventListener('resize', updatePosition)
-      viewport?.removeEventListener('scroll', updatePosition)
-      window.removeEventListener('resize', updatePosition)
+      viewport?.removeEventListener('resize', keepComposerVisible)
+      viewport?.removeEventListener('scroll', keepComposerVisible)
+      window.removeEventListener('resize', keepComposerVisible)
     }
   }, [])
 
@@ -139,23 +118,14 @@ function Composer({ onSend, onAttachment }) {
     onSend(text)
     setDraft('')
     if (textareaRef.current) textareaRef.current.style.height = 'auto'
-    schedulePositionRef.current()
+    scheduleVisibilityCheckRef.current()
   }
 
   return (
-    <div
-      className="landing-composer-slot"
-      ref={composerSlotRef}
-      style={keyboardPosition ? { height: keyboardPosition.height } : undefined}
-    >
+    <div className="landing-composer-slot">
       <form
         ref={composerRef}
-        className={`landing-composer ${keyboardPosition ? 'keyboard-visible' : ''}`}
-        style={keyboardPosition ? {
-          top: keyboardPosition.top,
-          left: keyboardPosition.left,
-          width: keyboardPosition.width,
-        } : undefined}
+        className="landing-composer"
         onSubmit={submit}
       >
         <button
@@ -169,29 +139,12 @@ function Composer({ onSend, onAttachment }) {
         <textarea
           ref={textareaRef}
           value={draft}
-          onFocus={() => {
-            focusedRef.current = true
-            blurPendingRef.current = false
-            focusViewportHeightRef.current = window.visualViewport?.height ?? window.innerHeight
-            schedulePositionRef.current()
-          }}
-          onBlur={() => {
-            window.setTimeout(() => {
-              if (document.activeElement === textareaRef.current) return
-              blurPendingRef.current = true
-              const viewportHeight = window.visualViewport?.height ?? window.innerHeight
-              if (viewportHeight >= focusViewportHeightRef.current - KEYBOARD_VIEWPORT_THRESHOLD) {
-                focusedRef.current = false
-                blurPendingRef.current = false
-                setKeyboardPosition(null)
-              }
-            }, 0)
-          }}
+          onFocus={() => scheduleVisibilityCheckRef.current()}
           onChange={(event) => {
             setDraft(event.target.value)
             event.target.style.height = 'auto'
             event.target.style.height = `${Math.min(event.target.scrollHeight, 144)}px`
-            schedulePositionRef.current()
+            scheduleVisibilityCheckRef.current()
           }}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey) {
