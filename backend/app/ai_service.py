@@ -6,7 +6,10 @@ from collections.abc import Iterator
 
 from dotenv import load_dotenv
 from google import genai
+from google.genai import types
 from google.genai.errors import APIError
+
+from app.attachment_service import ProcessedAttachment
 
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -25,14 +28,29 @@ MODEL_NAME = "gemini-3.5-flash-lite"
 MAX_RETRIES = 3
 
 
-def get_ai_response(message: str) -> str:
+def _build_contents(
+    message: str,
+    attachments: list[ProcessedAttachment] | None,
+):
+    inline_parts = [
+        types.Part.from_bytes(data=attachment.data, mime_type=attachment.mime_type)
+        for attachment in attachments or []
+        if attachment.needs_inline_data
+    ]
+    return [*inline_parts, message] if inline_parts else message
+
+
+def get_ai_response(
+    message: str,
+    attachments: list[ProcessedAttachment] | None = None,
+) -> str:
     for attempt in range(MAX_RETRIES):
         try:
             start_time = time.time()
 
             response = client.models.generate_content(
                 model=MODEL_NAME,
-                contents=message,
+                contents=_build_contents(message, attachments),
             )
 
             elapsed = time.time() - start_time
@@ -52,12 +70,15 @@ def get_ai_response(message: str) -> str:
     return ""
 
 
-def stream_ai_response(message: str) -> Iterator[str]:
+def stream_ai_response(
+    message: str,
+    attachments: list[ProcessedAttachment] | None = None,
+) -> Iterator[str]:
     for attempt in range(MAX_RETRIES):
         try:
             response_stream = client.models.generate_content_stream(
                 model=MODEL_NAME,
-                contents=message,
+                contents=_build_contents(message, attachments),
             )
 
             for chunk in response_stream:

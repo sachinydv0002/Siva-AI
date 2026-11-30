@@ -27,6 +27,7 @@ import {
   ExternalLink,
   Check,
   Copy,
+  FileText,
   Pencil,
   Pin,
   Trash2,
@@ -38,6 +39,8 @@ import './App.css'
 import './AccountMenu.css'
 import LandingPage from './LandingPage.jsx'
 import AccountMenu from './AccountMenu.jsx'
+import AttachmentPicker from './AttachmentPicker.jsx'
+import { createAttachmentPreview, formatAttachmentSize } from './attachmentUtils.js'
 
 
 function TrishulMark({ size = 23 }) {
@@ -201,6 +204,18 @@ function WorkspaceApp({ pathname, navigate }) {
   const [chats, setChats] = useState(() => initialChats)
   const [activeChatId, setActiveChatId] = useState(() => initialActiveChatId)
   const [message, setMessage] = useState('')
+  const [composerAttachments, setComposerAttachments] = useState([])
+  const composerAttachmentsRef = useRef(composerAttachments)
+  const updateComposerAttachments = useCallback((nextAttachments) => {
+    composerAttachmentsRef.current = nextAttachments
+    setComposerAttachments(nextAttachments)
+  }, [])
+  const clearComposerAttachments = useCallback(() => {
+    composerAttachmentsRef.current.forEach(({ previewUrl }) => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl)
+    })
+    updateComposerAttachments([])
+  }, [updateComposerAttachments])
   const [editingMessage, setEditingMessage] = useState(null)
   const [isStreaming, setIsStreaming] = useState(false)
   const [activeMessageAction, setActiveMessageAction] = useState(null)
@@ -388,6 +403,7 @@ function WorkspaceApp({ pathname, navigate }) {
     setActiveChatId(freshChat.id)
     activeChatIdRef.current = freshChat.id
     setMessage('')
+    clearComposerAttachments()
     setEditingMessage(null)
     setIsStreaming(false)
     scrollTopRef.current = 0
@@ -395,7 +411,7 @@ function WorkspaceApp({ pathname, navigate }) {
     shouldAutoScrollRef.current = true
     setShowScrollLatest(false)
     navigate(getChatPath(freshChat), { replace: true })
-  }, [pathname, navigate, isLoaded, isSignedIn])
+  }, [pathname, navigate, isLoaded, isSignedIn, clearComposerAttachments])
 
   useEffect(() => {
     if (getWorkspaceRoute(pathname).page !== 'account-profile') {
@@ -518,6 +534,7 @@ function WorkspaceApp({ pathname, navigate }) {
         setActiveChatId(welcomeChat.id)
         activeChatIdRef.current = welcomeChat.id
         setMessage('')
+        clearComposerAttachments()
         setEditingMessage(null)
         setActiveView(currentRouteMode)
         scrollTopRef.current = 0
@@ -532,7 +549,14 @@ function WorkspaceApp({ pathname, navigate }) {
 
     loadServerHistory()
     return () => { cancelled = true }
-  }, [isLoaded, isSignedIn, user?.id, authenticatedHistoryRequest, navigate])
+  }, [
+    isLoaded,
+    isSignedIn,
+    user?.id,
+    authenticatedHistoryRequest,
+    navigate,
+    clearComposerAttachments,
+  ])
 
   useEffect(() => {
     const viewport = window.visualViewport
@@ -794,6 +818,7 @@ function WorkspaceApp({ pathname, navigate }) {
       setActiveChatId(nextChat.id)
       activeChatIdRef.current = nextChat.id
       setMessage('')
+      clearComposerAttachments()
       setEditingMessage(null)
       setActiveView(nextChat.mode)
       setShowLanding(false)
@@ -924,6 +949,7 @@ function WorkspaceApp({ pathname, navigate }) {
     requestInProgressRef.current = false
     setIsStreaming(false)
     setMessage('')
+    clearComposerAttachments()
     setEditingMessage(null)
 
     const chat = createChat(nextMode, options)
@@ -958,6 +984,7 @@ function WorkspaceApp({ pathname, navigate }) {
     }
 
     setMessage('')
+    clearComposerAttachments()
     setEditingMessage(null)
     setActiveChatId(chatId)
     activeChatIdRef.current = chatId
@@ -973,19 +1000,29 @@ function WorkspaceApp({ pathname, navigate }) {
     window.requestAnimationFrame(() => {
       scrollToBottom('auto')
     })
-  }, [navigate, scrollToBottom])
+  }, [navigate, scrollToBottom, clearComposerAttachments])
   useEffect(() => {
     handleSelectChatRef.current = handleSelectChat
   }, [handleSelectChat])
 
-  async function sendMessage(textOverride, modeOverride) {
+  async function sendMessage(textOverride, modeOverride, attachmentOverride) {
     const userMessage = (
       typeof textOverride === 'string' ? textOverride : message
     ).trim()
+    const selectedAttachments = Array.isArray(attachmentOverride)
+      ? attachmentOverride
+      : composerAttachments
     const chatId = activeChatIdRef.current ?? activeChat?.id
 
-    if (!userMessage || requestInProgressRef.current || !chatId) return
+    if ((!userMessage && !selectedAttachments.length) || requestInProgressRef.current || !chatId) return
     setActiveMessageAction(null)
+    const requestMessage = userMessage
+      || 'Please analyze the attached file(s) and provide a helpful response.'
+    const attachmentMetadata = selectedAttachments.map(({ file }) => ({
+      name: file.name,
+      type: file.type || 'application/octet-stream',
+      size: file.size,
+    }))
 
     const selectedChat = chatsRef.current.find((chat) => chat.id === chatId)
     const isTemporaryChat = selectedChat?.temporary === true
@@ -1009,7 +1046,7 @@ function WorkspaceApp({ pathname, navigate }) {
 
     updateChatMessages(chatId, (previous) => [
       ...previous,
-      { sender: 'user', text: userMessage },
+      { sender: 'user', text: userMessage, attachments: attachmentMetadata },
       { sender: 'ai', text: '' },
     ])
 
@@ -1019,34 +1056,58 @@ function WorkspaceApp({ pathname, navigate }) {
           ? {
             ...chat,
             title:
-              userMessage.length > 36
-                ? `${userMessage.slice(0, 36)}…`
-                : userMessage,
+              (userMessage || attachmentMetadata[0]?.name || 'Attachment').length > 36
+                ? `${(userMessage || attachmentMetadata[0]?.name || 'Attachment').slice(0, 36)}…`
+                : userMessage || attachmentMetadata[0]?.name || 'Attachment',
             updatedAt: Date.now(),
           }
           : chat,
       ),
     )
 
+    let responseCompleted = false
     try {
       const token = isSignedIn && !isTemporaryChat ? await getToken() : null
+      const requestMode = modeOverride
+        ?? chatsRef.current.find((chat) => chat.id === chatId)?.mode
+        ?? 'chat'
+      const headers = token ? { Authorization: `Bearer ${token}` } : {}
+      let body
+
+      if (selectedAttachments.length) {
+        body = new FormData()
+        body.append('message', requestMessage)
+        body.append('chat_id', chatId)
+        body.append('mode', requestMode)
+        if (!isSignedIn || isTemporaryChat) {
+          body.append('guest_history', JSON.stringify(guestHistory ?? []))
+        }
+        selectedAttachments.forEach(({ file }) => {
+          body.append('attachments', file, file.name)
+        })
+      } else {
+        headers['Content-Type'] = 'application/json'
+        body = JSON.stringify({
+          message: requestMessage,
+          chat_id: chatId,
+          mode: requestMode,
+          ...(!isSignedIn || isTemporaryChat ? { guest_history: guestHistory ?? [] } : {}),
+        })
+      }
+
       const response = await fetch(API_URL, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          message: userMessage,
-          chat_id: chatId,
-          mode: modeOverride ?? chatsRef.current.find((chat) => chat.id === chatId)?.mode ?? 'chat',
-          ...(!isSignedIn || isTemporaryChat ? { guest_history: guestHistory ?? [] } : {}),
-        }),
+        headers,
+        body,
         signal: controller.signal,
       })
 
       if (!response.ok) {
-        const details = await response.text().catch(() => '')
+        let details = await response.text().catch(() => '')
+        try {
+          const parsed = JSON.parse(details)
+          if (typeof parsed.detail === 'string') details = parsed.detail
+        } catch { /* use the response text when it is not JSON */ }
         if (response.status === 429) {
           throw new Error(
             'API quota or rate limit reached. Check your provider quota and try again later.',
@@ -1089,6 +1150,9 @@ function WorkspaceApp({ pathname, navigate }) {
         }
         return next
       })
+      responseCompleted = !currentText.includes(
+        '**Unable to get a response. Please try again.**',
+      )
     } catch (error) {
       if (error.name !== 'AbortError') {
         console.error('Chat request failed:', error)
@@ -1105,6 +1169,7 @@ function WorkspaceApp({ pathname, navigate }) {
         })
       }
     } finally {
+      if (responseCompleted) updateComposerAttachments([])
       if (abortControllerRef.current === controller) {
         abortControllerRef.current = null
         requestInProgressRef.current = false
@@ -1133,8 +1198,8 @@ function WorkspaceApp({ pathname, navigate }) {
   function submitComposer(event) {
     event?.preventDefault()
     const text = message.trim()
-    if (!text || isStreaming) return
-    sendMessage(text)
+    if ((!text && !composerAttachments.length) || isStreaming) return
+    sendMessage(text, undefined, composerAttachments)
   }
 
   function stopGeneration() {
@@ -1151,7 +1216,7 @@ function WorkspaceApp({ pathname, navigate }) {
   function handleKeyDown(event) {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
-      if (!isStreaming) sendMessage()
+    if (!isStreaming) sendMessage(message, undefined, composerAttachments)
     }
   }
 
@@ -1165,6 +1230,8 @@ function WorkspaceApp({ pathname, navigate }) {
     return (
       <LandingPage
         onStart={handleNewChat}
+        attachments={composerAttachments}
+        onAttachmentsChange={updateComposerAttachments}
         isLoaded={isLoaded}
         isSignedIn={isSignedIn}
         user={user}
@@ -1188,11 +1255,15 @@ function WorkspaceApp({ pathname, navigate }) {
           setShowLanding(false)
           navigate(getActiveWorkspacePath())
         }}
-        onSend={(text) => {
+        onSend={(text, attachments) => {
           handleNewChat('chat')
-          sendMessage(text, 'chat')
+          const nextAttachments = attachments.map((attachment) => ({
+            ...attachment,
+            previewUrl: createAttachmentPreview(attachment.file),
+          }))
+          updateComposerAttachments(nextAttachments)
+          sendMessage(text, 'chat', nextAttachments)
         }}
-        onAttachment={() => showComingSoon('Attachments')}
       />
     )
   }
@@ -1522,10 +1593,13 @@ function WorkspaceApp({ pathname, navigate }) {
                   <button
                     type="button"
                     role="menuitem"
-                    disabled={lastUserMessageIndex < 0}
+                    disabled={
+                      lastUserMessageIndex < 0
+                      || messages[lastUserMessageIndex]?.attachments?.length > 0
+                    }
                     onClick={() => {
                       const lastUserMessage = messages[lastUserMessageIndex]
-                      if (!lastUserMessage || !activeChat?.id) return
+                      if (!lastUserMessage || lastUserMessage.attachments?.length || !activeChat?.id) return
                       setEditingMessage({
                         chatId: activeChat.id,
                         index: lastUserMessageIndex,
@@ -1653,6 +1727,22 @@ function WorkspaceApp({ pathname, navigate }) {
                         </div>
                       )}
                       <article className={`message ${msg.sender}`}>
+                        {msg.sender === 'user' && msg.attachments?.length > 0 && (
+                          <div className="message-attachments" aria-label="Sent attachments">
+                            {msg.attachments.map((attachment, attachmentIndex) => (
+                              <span
+                                className="message-attachment"
+                                key={`${attachment.name}-${attachmentIndex}`}
+                              >
+                                <FileText size={14} aria-hidden="true" />
+                                <span>
+                                  <strong>{attachment.name}</strong>
+                                  <small>{formatAttachmentSize(attachment.size)}</small>
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
                         <div className="message-body">
                           {editingMessage?.chatId === activeChat?.id && editingMessage?.index === index ? (
                             <form className="inline-message-editor" onSubmit={submitEditedMessage}>
@@ -1715,7 +1805,7 @@ function WorkspaceApp({ pathname, navigate }) {
                           >
                             <Copy size={15} />
                           </button>
-                          {msg.sender === 'user' && !isStreaming && (
+                          {msg.sender === 'user' && !msg.attachments?.length && !isStreaming && (
                             <button
                               type="button"
                               onClick={() => {
@@ -1727,7 +1817,10 @@ function WorkspaceApp({ pathname, navigate }) {
                               <Pencil size={15} />
                             </button>
                           )}
-                          {msg.sender === 'ai' && index === messages.length - 1 && !isStreaming && (
+                          {msg.sender === 'ai'
+                            && index === messages.length - 1
+                            && !isStreaming
+                            && !messages[lastUserMessageIndex]?.attachments?.length && (
                             <button
                               type="button"
                               onClick={() => {
@@ -1773,6 +1866,11 @@ function WorkspaceApp({ pathname, navigate }) {
             className="input-area"
             onSubmit={submitComposer}
           >
+            <AttachmentPicker
+              attachments={composerAttachments}
+              onChange={updateComposerAttachments}
+              disabled={isStreaming}
+            />
             <textarea
               ref={textareaRef}
               placeholder="Ask Siva anything..."
@@ -1789,15 +1887,6 @@ function WorkspaceApp({ pathname, navigate }) {
               rows={1}
               aria-label="Message Siva AI"
             />
-            <button
-              type="button"
-              className="composer-plus-button"
-              onClick={() => showComingSoon('Attachments')}
-              aria-label="Add attachment — coming soon"
-            // title="Add attachment (Coming Soon)"
-            >
-              <Plus size={19} />
-            </button>
             <button
             type="button"
             className="composer-mic-button"
@@ -1820,7 +1909,7 @@ function WorkspaceApp({ pathname, navigate }) {
               <button
                 type="submit"
                 className="composer-send-button"
-                disabled={!message.trim()}
+                disabled={!message.trim() && !composerAttachments.length}
                 aria-label="Send message"
               >
                 <ArrowUp size={19} />

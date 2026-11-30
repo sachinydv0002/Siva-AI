@@ -1,5 +1,6 @@
 fastapi
 uvicorn[standard]
+python-multipart
 python-dotenv
 httpx
 motor
@@ -7,3 +8,7 @@ pymongo
 clerk-backend-api
 pydantic
 google-genai
+python-docx
+openpyxl
+xlrd
+Pillow

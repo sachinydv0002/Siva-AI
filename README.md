@@ -128,6 +128,15 @@ Powered by Google's Gemini API, Siva AI combines a modern React interface with a
 </tr>
 </table>
 
+### Attachments
+
+The landing-page search bar, chat composer, and Interview Mode composer use the same
+attachment picker. It supports up to four files (10 MB each, 20 MB total): PNG, JPEG,
+WebP, BMP, PDF, DOCX, TXT, CSV, XLS, and XLSX. Images and PDFs are sent as binary
+multimodal input to Gemini; office documents and text files are validated and extracted
+before being added as reference content. Legacy `.doc` files must be saved as DOCX or PDF.
+Uploaded files are processed in memory and are not permanently stored.
+
 ---
 
 ## 🛠️ Technology Stack

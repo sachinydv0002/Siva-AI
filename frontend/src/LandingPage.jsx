@@ -16,7 +16,6 @@ import {
   Menu,
   Mic,
   MessageSquareText,
-  Plus,
   ShieldCheck,
   Sparkles,
   UserRound,
@@ -25,6 +24,7 @@ import {
 } from 'lucide-react'
 import './LandingPage.css'
 import AccountMenu from './AccountMenu.jsx'
+import AttachmentPicker from './AttachmentPicker.jsx'
 
 const highlights = [
   { Icon: Sparkles, title: 'AI powered', detail: 'Google Gemini integration' },
@@ -69,7 +69,7 @@ function BrandMark({ compact = false }) {
   )
 }
 
-function Composer({ onSend, onAttachment }) {
+function Composer({ onSend, attachments, onAttachmentsChange }) {
   const [draft, setDraft] = useState('')
   const [suggestionIndex, setSuggestionIndex] = useState(0)
   const composerRef = useRef(null)
@@ -130,8 +130,8 @@ function Composer({ onSend, onAttachment }) {
   function submit(event) {
     event.preventDefault()
     const text = draft.trim()
-    if (!text) return
-    onSend(text)
+    if (!text && !attachments.length) return
+    onSend(text, attachments)
     setDraft('')
     if (textareaRef.current) textareaRef.current.style.height = 'auto'
     scheduleVisibilityCheckRef.current()
@@ -144,14 +144,7 @@ function Composer({ onSend, onAttachment }) {
         className="landing-composer"
         onSubmit={submit}
       >
-        <button
-          className="landing-composer-icon"
-          type="button"
-          aria-label="Add attachment — coming soon"
-          onClick={onAttachment}
-        >
-          <Plus size={20} />
-        </button>
+        <AttachmentPicker attachments={attachments} onChange={onAttachmentsChange} />
         <div className="landing-composer-input">
           <textarea
             ref={textareaRef}
@@ -187,7 +180,7 @@ function Composer({ onSend, onAttachment }) {
         >
           <Mic size={19} />
         </button>
-        <button className="landing-composer-send" type="submit" disabled={!draft.trim()} aria-label="Send message">
+        <button className="landing-composer-send" type="submit" disabled={!draft.trim() && !attachments.length} aria-label="Send message">
           <ArrowUp size={21} />
         </button>
       </form>
@@ -324,14 +317,18 @@ function LandingNavbar({
   )
 }
 
-function HeroSection({ onSend, onAttachment }) {
+function HeroSection({ onSend, attachments, onAttachmentsChange }) {
   return (
     <section className="landing-hero landing-container" aria-labelledby="hero-title">
       <div className="landing-hero-copy">
         <div className="landing-badge"><span className="landing-badge-dot" /> AI-powered assistance</div>
         <h1 id="hero-title">Your AI assistant for <em>learning, coding</em> &amp; interviews.</h1>
         <p className="landing-hero-description">Ask questions, learn faster, solve problems, and prepare for your next interview with Siva-AI.</p>
-        <Composer onSend={onSend} onAttachment={onAttachment} />
+        <Composer
+          onSend={onSend}
+          attachments={attachments}
+          onAttachmentsChange={onAttachmentsChange}
+        />
         <p className="landing-composer-note"><LockKeyhole size={13} /> Chat as a guest, or sign in to save history</p>
         <a className="landing-scroll-hint" href="#experiences">Discover Siva-AI <ArrowDown size={14} /></a>
       </div>
@@ -654,7 +651,8 @@ function LandingFooter() {
 export default function LandingPage({
   onStart,
   onSend,
-  onAttachment,
+  attachments,
+  onAttachmentsChange,
   isLoaded,
   isSignedIn,
   user,
@@ -688,7 +686,11 @@ export default function LandingPage({
         onRecentChats={onRecentChats}
       />
       <main>
-        <HeroSection onSend={onSend} onAttachment={onAttachment} />
+        <HeroSection
+          onSend={onSend}
+          attachments={attachments}
+          onAttachmentsChange={onAttachmentsChange}
+        />
         <HighlightsSection />
         <ExperienceCards onStart={onStart} />
         <FeaturesSection />
