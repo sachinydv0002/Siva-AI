@@ -752,6 +752,7 @@ export default function LandingPage({
 }) {
   const composerTextareaRef = useRef(null)
   const focusComposerFromPage = (event) => {
+    if (window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) return
     if (event.target.closest?.('button, a, input, textarea, select, summary, [role], [tabindex], article, header, nav, .landing-account-popover')) {
       return
     }
