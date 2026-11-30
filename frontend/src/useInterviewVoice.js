@@ -459,8 +459,7 @@ export default function useInterviewVoice({
     setPartialTranscript('')
     setVoiceState('processing')
 
-    stopRecognition('processing')
-
+    // Keep SpeechRecognition alive between turns to avoid repeated browser mic activation/deactivation sounds.
     onSendMessageRef.current(
       answer,
       'interview',
@@ -512,7 +511,6 @@ export default function useInterviewVoice({
       !isCurrentSession(generation) ||
       !shouldListenRef.current ||
       !microphoneEnabledRef.current ||
-      processingRef.current ||
       recognitionRef.current ||
       restartTimerRef.current
     ) {
@@ -693,6 +691,10 @@ export default function useInterviewVoice({
         return
       }
 
+      if (processingRef.current || isStreamingRef.current) {
+        return
+      }
+
       const speechHadEnded = speechEndedRef.current
 
       let interim = ''
@@ -855,11 +857,17 @@ export default function useInterviewVoice({
         return
       }
 
-      if (
-        intentionalStop === 'processing' ||
-        processingRef.current ||
-        isStreamingRef.current
-      ) {
+      if (intentionalStop === 'processing') {
+        if (shouldListenRef.current && microphoneEnabledRef.current) {
+          scheduleRecognitionRestart(generation)
+        }
+        return
+      }
+
+      if (processingRef.current || isStreamingRef.current) {
+        if (shouldListenRef.current && microphoneEnabledRef.current) {
+          scheduleRecognitionRestart(generation)
+        }
         return
       }
 
@@ -1321,8 +1329,7 @@ export default function useInterviewVoice({
 
       speechEndTimerRef.current = null
 
-      stopRecognition('processing')
-
+      // Keep recognition alive while the backend is streaming.
       return
     }
 
