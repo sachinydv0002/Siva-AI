@@ -43,6 +43,13 @@ const features = [
 ]
 
 const workflow = ['Choose role', 'AI interviewer', 'Answer questions', 'Get feedback', 'Improve']
+const composerSuggestions = [
+  'Ask Siva anything...',
+  'Explain recursion in simple words',
+  'Help me debug my Python code',
+  'Prepare me for a technical interview',
+  'Build a study plan for me',
+]
 
 const productValues = [
   { Icon: Brain, title: 'Personalized', detail: 'Saved memory can retain useful context for signed-in conversations.' },
@@ -64,9 +71,18 @@ function BrandMark({ compact = false }) {
 
 function Composer({ onSend, onAttachment }) {
   const [draft, setDraft] = useState('')
+  const [suggestionIndex, setSuggestionIndex] = useState(0)
   const composerRef = useRef(null)
   const textareaRef = useRef(null)
   const scheduleVisibilityCheckRef = useRef(() => {})
+
+  useEffect(() => {
+    if (draft) return undefined
+    const interval = window.setInterval(() => {
+      setSuggestionIndex((index) => (index + 1) % composerSuggestions.length)
+    }, 2000)
+    return () => window.clearInterval(interval)
+  }, [draft])
 
   useEffect(() => {
     let frame = 0
@@ -136,26 +152,33 @@ function Composer({ onSend, onAttachment }) {
         >
           <Plus size={20} />
         </button>
-        <textarea
-          ref={textareaRef}
-          value={draft}
-          onFocus={() => scheduleVisibilityCheckRef.current()}
-          onChange={(event) => {
-            setDraft(event.target.value)
-            event.target.style.height = 'auto'
-            event.target.style.height = `${Math.min(event.target.scrollHeight, 144)}px`
-            scheduleVisibilityCheckRef.current()
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey) {
-              event.preventDefault()
-              submit(event)
-            }
-          }}
-          placeholder="Ask Siva anything..."
-          aria-label="Message Siva-AI"
-          rows={1}
-        />
+        <div className="landing-composer-input">
+          <textarea
+            ref={textareaRef}
+            value={draft}
+            onFocus={() => scheduleVisibilityCheckRef.current()}
+            onChange={(event) => {
+              setDraft(event.target.value)
+              event.target.style.height = 'auto'
+              event.target.style.height = `${Math.min(event.target.scrollHeight, 144)}px`
+              scheduleVisibilityCheckRef.current()
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault()
+                submit(event)
+              }
+            }}
+            placeholder=""
+            aria-label="Message Siva-AI"
+            rows={1}
+          />
+          {!draft && (
+            <span key={suggestionIndex} className="landing-composer-suggestion" aria-hidden="true">
+              {composerSuggestions[suggestionIndex]}
+            </span>
+          )}
+        </div>
         <button
           className="landing-composer-icon landing-composer-mic"
           type="button"
