@@ -40,6 +40,7 @@ import './AccountMenu.css'
 import LandingPage from './LandingPage.jsx'
 import AccountMenu from './AccountMenu.jsx'
 import AttachmentPicker from './AttachmentPicker.jsx'
+import InterviewExperience from './InterviewExperience.jsx'
 import { createAttachmentPreview, formatAttachmentSize } from './attachmentUtils.js'
 
 
@@ -1027,7 +1028,7 @@ function WorkspaceApp({ pathname, navigate }) {
     handleSelectChatRef.current = handleSelectChat
   }, [handleSelectChat])
 
-  async function sendMessage(textOverride, modeOverride, attachmentOverride) {
+  async function sendMessage(textOverride, modeOverride, attachmentOverride, { focusComposer = true } = {}) {
     const userMessage = (
       typeof textOverride === 'string' ? textOverride : message
     ).trim()
@@ -1197,7 +1198,7 @@ function WorkspaceApp({ pathname, navigate }) {
         requestInProgressRef.current = false
         setIsStreaming(false)
       }
-      window.requestAnimationFrame(() => textareaRef.current?.focus())
+      if (focusComposer) window.requestAnimationFrame(() => textareaRef.current?.focus())
     }
   }
 
@@ -1666,63 +1667,44 @@ function WorkspaceApp({ pathname, navigate }) {
             onScroll={handleMessagesScroll}
           >
             <div className={`messages-content ${messages.length === 0 ? 'welcome-content' : ''}`}>
-              {messages.length === 0 ? (
-                <div className={`welcome ${activeView === 'interview' ? 'interview-welcome' : ''}`}>
+              {activeView === 'interview' && (
+                <InterviewExperience
+                  key={activeChat?.id}
+                  messages={messages}
+                  isStreaming={isStreaming}
+                  onSendMessage={sendMessage}
+                />
+              )}
+              {messages.length === 0 && activeView !== 'interview' ? (
+                <div className="welcome">
                   <div className="welcome-brand-mark" aria-hidden="true">
                     <TrishulMark size={25} strokeWidth={1.7} />
                   </div>
-                  <h1>{activeView === 'interview' ? 'Interview Mode' : 'Welcome to Siva AI'}</h1>
-                  <p>{activeView === 'interview'
-                    ? 'Prepare for technical and HR interviews with structured practice, clear explanations, and actionable feedback.'
-                    : 'Your ideas, questions, and code — let’s work on them together.'}</p>
+                  <h1>Welcome to Siva AI</h1>
+                  <p>Your ideas, questions, and code — let’s work on them together.</p>
                   <div className="prompt-cards">
-                    {activeView === 'interview' ? (
-                      <>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Act as a technical interviewer for a CSE candidate. Ask my target role, experience level, and preferred topics, then conduct a realistic mock interview one question at a time. Give feedback after each answer.')}>
-                          <BriefcaseBusiness size={18} /><span><strong>Mock interview</strong><small>Realistic interview practice</small></span>
-                        </button>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Help me prepare for a DSA interview. Ask my target company or difficulty level, then give one problem at a time. Let me attempt it before revealing hints or a solution; review time and space complexity.')}>
-                          <Code2 size={18} /><span><strong>DSA practice</strong><small>Problems, hints and complexity</small></span>
-                        </button>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Conduct an HR interview practice session. Ask one common HR question at a time, let me answer, then critique clarity, structure, relevance, and authenticity and help me improve it.')}>
-                          <Users size={18} /><span><strong>HR questions</strong><small>Build clear, authentic answers</small></span>
-                        </button>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Help me prepare my project explanation for interviews. Ask me about the project, tech stack, my contribution, architecture, challenges, and outcomes, then help craft a concise and technically credible explanation.')}>
-                          <MessageSquare size={18} /><span><strong>Explain my project</strong><small>Present your work confidently</small></span>
-                        </button>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Help me prepare a strong self-introduction for a fresher software engineering interview. Ask about my education, skills, projects, and goals, then help me make a natural 60-90 second answer.')}>
-                          <UserRound size={18} /><span><strong>Self introduction</strong><small>Build a clear fresher intro</small></span>
-                        </button>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Quiz me on core computer science interview topics such as DBMS, operating systems, computer networks, and OOP. Ask which topic and difficulty I prefer, then ask one question at a time and explain my mistakes.')}>
-                          <Bot size={18} /><span><strong>Core CS questions</strong><small>DBMS, OS, CN and OOP</small></span>
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage("Tell me today's date and important historical events associated with this day.")}>
-                          <Sparkles size={18} /><span><strong>Today in focus</strong><small>Learn about this day</small></span>
-                        </button>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Help me debug my code. First ask me to share the code and error message, then troubleshoot it step by step.')}>
-                          <Code2 size={18} /><span><strong>Debug code</strong><small>Find and fix an issue</small></span>
-                        </button>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Teach me React step by step as a beginner, using simple examples.')}>
-                          <Bot size={18} /><span><strong>Learn something</strong><small>Build a new skill step by step</small></span>
-                        </button>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Create a practical study and coding plan for today, including breaks.')}>
-                          <MessageSquare size={18} /><span><strong>Plan my day</strong><small>Make a focused study plan</small></span>
-                        </button>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Explain a difficult topic in simple English with a small example, then ask me one question to check my understanding.')}>
-                          <GraduationCap size={18} /><span><strong>Explain a topic</strong><small>Simple explanation with example</small></span>
-                        </button>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Help me write, improve, or debug a Python program. First ask what I want the program to do, then explain the solution step by step.')}>
-                          <Code2 size={18} /><span><strong>Python help</strong><small>Write, understand or debug code</small></span>
-                        </button>
-                      </>
-                    )}
+                    <button type="button" className="prompt-card" onClick={() => sendMessage("Tell me today's date and important historical events associated with this day.")}>
+                      <Sparkles size={18} /><span><strong>Today in focus</strong><small>Learn about this day</small></span>
+                    </button>
+                    <button type="button" className="prompt-card" onClick={() => sendMessage('Help me debug my code. First ask me to share the code and error message, then troubleshoot it step by step.')}>
+                      <Code2 size={18} /><span><strong>Debug code</strong><small>Find and fix an issue</small></span>
+                    </button>
+                    <button type="button" className="prompt-card" onClick={() => sendMessage('Teach me React step by step as a beginner, using simple examples.')}>
+                      <Bot size={18} /><span><strong>Learn something</strong><small>Build a new skill step by step</small></span>
+                    </button>
+                    <button type="button" className="prompt-card" onClick={() => sendMessage('Create a practical study and coding plan for today, including breaks.')}>
+                      <MessageSquare size={18} /><span><strong>Plan my day</strong><small>Make a focused study plan</small></span>
+                    </button>
+                    <button type="button" className="prompt-card" onClick={() => sendMessage('Explain a difficult topic in simple English with a small example, then ask me one question to check my understanding.')}>
+                      <GraduationCap size={18} /><span><strong>Explain a topic</strong><small>Simple explanation with example</small></span>
+                    </button>
+                    <button type="button" className="prompt-card" onClick={() => sendMessage('Help me write, improve, or debug a Python program. First ask what I want the program to do, then explain the solution step by step.')}>
+                      <Code2 size={18} /><span><strong>Python help</strong><small>Write, understand or debug code</small></span>
+                    </button>
                   </div>
                 </div>
-              ) : (
-                <div className="message-list">
+              ) : messages.length > 0 ? (
+                <div className={`message-list ${activeView === 'interview' ? 'interview-transcript' : ''}`}>
                   {messages.map((msg, index) => (
                     <div
                       className={`message-row ${msg.sender} ${activeMessageAction?.chatId === activeChat?.id && activeMessageAction?.index === index ? 'actions-visible' : ''}`}
@@ -1808,7 +1790,7 @@ function WorkspaceApp({ pathname, navigate }) {
                               >
                                 {msg.text}
                               </ReactMarkdown>
-                            ) : isStreaming && index === messages.length - 1 ? (
+                            ) : isStreaming && index === messages.length - 1 && activeView !== 'interview' ? (
                               <span className="typing-indicator" role="status" aria-label="Siva-AI is thinking" aria-live="polite">
                                 <span /><span /><span />
                               </span>
@@ -1865,7 +1847,7 @@ function WorkspaceApp({ pathname, navigate }) {
                     </div>
                   ))}
                 </div>
-              )}
+              ) : null}
             </div>
           </div>
 
