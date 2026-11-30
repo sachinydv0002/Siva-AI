@@ -1,177 +1,214 @@
-\<div align="center">
+<div align="center">
 
 # ✨ SIVA AI
 
 ### Your AI. Your Conversations. Your Intelligence.
 
-**A modern full-stack AI assistant built for intelligent conversations, interview preparation, file analysis, memory, and a seamless voice-enabled experience.**
+**A modern full-stack AI assistant for conversations, interview preparation, file analysis, memory, and voice interaction.**
 
-\<br/>
+<br>
 
-\<a href="[https://siva-ai-one.vercel.app/](https://siva-ai-one.vercel.app/)">
-&#x20; \<img src="[https://img.shields.io/badge/🌐\_LIVE_DEMO-Visit_Siva_AI-6C63FF?style=for-the-badge](https://img.shields.io/badge/🌐_LIVE_DEMO-Visit_Siva_AI-6C63FF?style=for-the-badge)" alt="Live Demo"/>
-\</a>
-\<a href="[https://github.com/sachinydv0002/Siva-AI](https://github.com/sachinydv0002/Siva-AI)">
-&#x20; \<img src="[https://img.shields.io/badge/GITHUB-Source_Code-181717?style=for-the-badge&logo=github&logoColor=white](https://img.shields.io/badge/GITHUB-Source_Code-181717?style=for-the-badge\&logo=github\&logoColor=white)" alt="GitHub"/>
-\</a>
+<a href="https://siva-ai-one.vercel.app/">
+  <img src="https://img.shields.io/badge/🚀%20LIVE%20DEMO-6C63FF?style=for-the-badge&labelColor=18181B" alt="Live Demo">
+</a>
+&nbsp;
+<a href="https://github.com/sachinydv0002/Siva-AI">
+  <img src="https://img.shields.io/badge/⭐%20GITHUB-18181B?style=for-the-badge&logo=github&logoColor=white" alt="GitHub">
+</a>
 
-\<br/>\<br/>
+<br><br>
 
-\<img src="[https://img.shields.io/badge/React-Frontend-61DAFB?style=flat-square&logo=react&logoColor=black](https://img.shields.io/badge/React-Frontend-61DAFB?style=flat-square\&logo=react\&logoColor=black)" alt="React"/>
-\<img src="[https://img.shields.io/badge/JavaScript-ES6%2B-F7DF1E?style=flat-square&logo=javascript&logoColor=black](https://img.shields.io/badge/JavaScript-ES6%2B-F7DF1E?style=flat-square\&logo=javascript\&logoColor=black)" alt="JavaScript"/>
-\<img src="[https://img.shields.io/badge/Python-Backend-3776AB?style=flat-square&logo=python&logoColor=white](https://img.shields.io/badge/Python-Backend-3776AB?style=flat-square\&logo=python\&logoColor=white)" alt="Python"/>
-\<img src="[https://img.shields.io/badge/FastAPI-API-009688?style=flat-square&logo=fastapi&logoColor=white](https://img.shields.io/badge/FastAPI-API-009688?style=flat-square\&logo=fastapi\&logoColor=white)" alt="FastAPI"/>
-\<img src="[https://img.shields.io/badge/Google_Gemini-AI-4285F4?style=flat-square&logo=googlegemini&logoColor=white](https://img.shields.io/badge/Google_Gemini-AI-4285F4?style=flat-square\&logo=googlegemini\&logoColor=white)" alt="Google Gemini"/>
-\<img src="[https://img.shields.io/badge/MongoDB-Database-47A248?style=flat-square&logo=mongodb&logoColor=white](https://img.shields.io/badge/MongoDB-Database-47A248?style=flat-square\&logo=mongodb\&logoColor=white)" alt="MongoDB"/>
-\<img src="[https://img.shields.io/badge/Clerk-Authentication-6C47FF?style=flat-square](https://img.shields.io/badge/Clerk-Authentication-6C47FF?style=flat-square)" alt="Clerk"/>
-\<img src="[https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square&logo=vercel&logoColor=white](https://img.shields.io/badge/Vercel-Deployment-000000?style=flat-square\&logo=vercel\&logoColor=white)" alt="Vercel"/>
+<img src="https://img.shields.io/badge/React-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React">
+<img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=black" alt="JavaScript">
+<img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI">
+<img src="https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python">
+<img src="https://img.shields.io/badge/Gemini-4285F4?style=flat-square&logo=googlegemini&logoColor=white" alt="Gemini">
+<img src="https://img.shields.io/badge/MongoDB-47A248?style=flat-square&logo=mongodb&logoColor=white" alt="MongoDB">
+<img src="https://img.shields.io/badge/Clerk-6C47FF?style=flat-square" alt="Clerk">
+<img src="https://img.shields.io/badge/Vercel-000000?style=flat-square&logo=vercel&logoColor=white" alt="Vercel">
 
-\<br/>\<br/>
+<br><br>
 
-[**🚀 Open Siva AI**](https://siva-ai-one.vercel.app/)
+<a href="https://siva-ai-one.vercel.app/">
+  <strong>🌐 Open Siva AI →</strong>
+</a>
 
-\</div>
+</div>
 
 ---
 
 ## 🧠 What is Siva AI?
 
-**Siva AI** is a full-stack AI assistant designed to make everyday AI interaction more natural, useful, and personalized.
+**Siva AI** is a full-stack AI assistant built to provide a personalized, modern and interactive AI experience.
 
-It combines a modern React frontend with a Python/FastAPI backend, Google Gemini for AI capabilities, MongoDB for persistent conversation data, and Clerk for authentication.
+It combines:
 
-Siva AI is built around two core experiences:
+- ⚛️ **React** for the frontend
+- ⚡ **FastAPI** for the backend
+- ✨ **Google Gemini** for AI
+- 🍃 **MongoDB** for persistent data
+- 🔐 **Clerk** for authentication
+- 🎙️ **Browser Voice APIs** for voice interaction
 
-- 💬 **General AI** — conversations, coding, learning, file analysis, problem solving and everyday assistance.
-- 🎯 **Interview Mode** — an interactive interview experience with AI-driven questioning, voice interaction, candidate camera support and conversational follow-ups.
+Siva AI currently provides two core experiences:
 
-The goal is simple:
-
-> **Turn an AI chatbot into a complete personal AI workspace.**
+| 💬 General AI | 🎯 Interview Mode |
+|---|---|
+| Everyday AI conversations | AI-powered interview practice |
+| Coding & debugging | Voice-based interaction |
+| Learning & problem solving | Camera + microphone |
+| File & document analysis | Conversational follow-ups |
+| Chat history & memory | Real-time interview experience |
 
 ---
 
 # ✨ Features
 
-## 🤖 Intelligent AI Conversations
+## 🤖 General AI
 
-- Natural conversations powered by **Google Gemini**
-- Context-aware chat experience
-- Conversation-specific message history
-- Streaming AI responses
-- New Chat workflow
-- Persistent conversations
-- Coding, learning, debugging and general assistance
+A powerful conversational workspace for everyday AI tasks.
+
+- 💬 Natural AI conversations
+- ⚡ Streaming responses
+- 🧠 Context-aware conversations
+- 💻 Coding & debugging
+- 📚 Learning & explanations
+- 🧩 Problem solving
+- 📎 File analysis
+- 💾 Persistent chat history
+- 🗂️ Chat management
+- 📱 Responsive desktop & mobile UI
 
 ---
 
 ## 🎯 AI Interview Mode
 
-A dedicated experience designed for technical and professional interview preparation.
+A dedicated interview environment designed to feel closer to a real interview.
 
-### Includes:
+### 🎤 Voice Interaction
 
-- 🧑‍💼 Interactive AI interviewer
-- 🎙️ Voice-based conversation
-- 🔊 AI text-to-speech responses
-- 🎤 Candidate speech recognition
-- 📹 Camera support
-- 🔄 Follow-up interview questions
-- 💬 Real-time transcript synchronization
-- 🧠 Context-aware interview conversation
-- 🛑 Interview controls for microphone, speaker and camera
-- 📱 Responsive interview layout for desktop and mobile
+- Candidate speech recognition
+- AI text-to-speech
+- Two-way voice conversation
+- Voice session controls
+- Interview transcript synchronization
+- Browser-based speech APIs
 
-The architecture is designed to make the experience feel closer to a **real live interview** rather than a traditional chatbot.
+### 📹 Interview Workspace
+
+- 🤖 AI interviewer interface
+- 📹 Candidate camera preview
+- 🎤 Microphone controls
+- 🔊 Speaker controls
+- 📷 Camera controls
+- ▶️ Start interview
+- ⏹️ End interview
+- 💬 Conversational follow-up questions
+- 📱 Responsive mobile interview layout
+
+```text
+                 🎯 INTERVIEW MODE
+
+        ┌──────────────────────────┐
+        │       🤖 Siva AI         │
+        │      AI Interviewer      │
+        └────────────┬─────────────┘
+                     │
+              🎤 Voice + AI
+                     │
+                     ▼
+        ┌──────────────────────────┐
+        │      👤 Candidate        │
+        │     📹 Camera            │
+        │     🎤 Microphone        │
+        └──────────────────────────┘
+```
 
 ---
 
 ## 📎 File & Document Analysis
 
-Siva AI supports uploading files directly from the chat interface.
+Siva AI can process uploaded files directly inside conversations.
 
-### Supported formats
+### Supported Files
 
-| Category  | Formats              |
-| --------- | -------------------- |
-| Images    | PNG, JPEG, WebP, BMP |
-| Documents | PDF, DOCX, TXT       |
-| Data      | CSV, XLS, XLSX       |
+| Category | Formats |
+|---|---|
+| 🖼️ Images | PNG · JPEG · WebP · BMP |
+| 📄 Documents | PDF · DOCX · TXT |
+| 📊 Spreadsheets | CSV · XLS · XLSX |
 
-### Attachment capabilities
+### Capabilities
 
 - Multiple file uploads
 - File previews
 - File validation
-- Image understanding through Gemini multimodal input
+- Image understanding
 - PDF analysis
-- Office document text extraction
+- DOCX extraction
 - Spreadsheet processing
-- Temporary in-memory processing
-- No permanent file storage
+- Gemini multimodal processing
+- Temporary file processing
+- No permanent upload storage
 
-Uploads are available from the landing experience, normal chat and Interview Mode.
+Files work across the **landing page, normal chat and Interview Mode**.
 
 ---
 
 ## 🧠 Memory & Conversation History
 
-Siva AI separates **conversation history** from **saved memory**.
+Siva AI separates **chat history** from **saved memory**.
 
-### Chat History
+### 💬 Chat History
 
 - Recent conversations
-- Chat-specific message retrieval
-- Persistent conversations
-- New Chat support
+- Persistent messages
+- Chat-specific context
 - Rename conversations
 - Delete conversations
-- Context retrieval for ongoing chats
+- New Chat workflow
 
-### Saved Memory
+### 🧠 Saved Memory
 
-Designed to retain useful information separately from individual conversations, allowing the assistant to become more personalized over time.
+A separate memory layer for storing useful information that can make future conversations more personalized and context-aware.
 
 ---
 
 ## 🔐 Authentication & Privacy
 
-Siva AI uses **Clerk** for user authentication and account management.
+Siva AI uses **Clerk** for authentication and account management.
 
-The application is designed around user-specific data separation so conversations and saved information belong to the authenticated account.
+The application is designed around user-specific data and protected backend services.
 
-Security considerations include:
-
-- 🔑 Authentication through Clerk
-- 🔒 Backend-managed API keys
-- 🗄️ User-specific MongoDB data
-- 🌐 Configurable CORS
-- 🚫 `.env` excluded from version control
-- 🛡️ Backend validation and error handling
-
-> Never expose Gemini, MongoDB or other private credentials in frontend code.
+- 🔐 Clerk authentication
+- 👤 User-specific data
+- 🔑 Backend-managed API secrets
+- 🛡️ Request validation
+- 🌐 CORS configuration
+- 📎 Temporary file processing
+- 🚫 No sensitive credentials in frontend code
 
 ---
 
-# 🎨 Modern UI
+# 🎨 Modern UI / UX
 
-Siva AI uses a dark, glass-inspired interface focused on a clean and immersive AI experience.
+Siva AI is designed as a **premium dark AI interface** rather than a traditional chatbot.
 
-### UI highlights
+### Design Language
 
-- Premium glassmorphism styling
-- Dark-first interface
-- Responsive desktop layout
-- Mobile-first considerations
-- Adaptive sidebar navigation
-- Keyboard-aware chat composer
-- Animated AI responses
-- Smooth transitions
-- Contextual menus and popups
-- Touch-friendly controls
-- Responsive Interview Mode
+- 🌑 Dark-first interface
+- ✨ Glassmorphism
+- 🪟 Glass-style panels
+- 🎞️ Smooth animations
+- 💬 Modern chat composer
+- 🧭 Adaptive navigation
+- 📱 Mobile-first considerations
+- ⌨️ Keyboard-aware interactions
+- 🎙️ Interactive voice UI
+- 📹 Dedicated interview workspace
+- 🖱️ Responsive desktop experience
 
-The interface is designed to feel like a **modern AI product**, not a basic chat application.
+The interface follows a consistent visual language across the landing page, chat, memory, settings and interview experience.
 
 ---
 
@@ -180,124 +217,121 @@ The interface is designed to feel like a **modern AI product**, not a basic chat
 ```mermaid
 flowchart LR
 
-    USER([User])
+    U([👤 User])
 
-    FRONTEND[React Frontend]
+    F[⚛️ React Frontend]
 
-    AUTH[Clerk Authentication]
+    C[🔐 Clerk]
 
-    BACKEND[FastAPI Backend]
+    B[⚡ FastAPI]
 
-    GEMINI[Google Gemini API]
+    G[✨ Google Gemini]
 
-    DB[(MongoDB)]
+    M[(🍃 MongoDB)]
 
-    FILES[File Processing]
+    A[📎 Attachment Processing]
 
-    VOICE[Browser Voice APIs]
+    V[🎙️ Voice APIs]
 
-    USER <--> FRONTEND
+    U <--> F
 
-    FRONTEND <--> AUTH
+    F <--> C
+    F <--> B
 
-    FRONTEND <--> BACKEND
+    B <--> G
+    B <--> M
 
-    BACKEND <--> GEMINI
+    F --> A
+    A --> B
 
-    BACKEND <--> DB
-
-    FRONTEND --> FILES
-    FILES --> BACKEND
-
-    FRONTEND <--> VOICE
+    F <--> V
 ```
 
 ---
 
 # 🔄 How Siva AI Works
 
-### Normal Chat
+### 💬 AI Conversation
 
 ```text
 User
   ↓
 React UI
   ↓
-FastAPI Backend
+FastAPI
   ↓
 Conversation Context
   ↓
 Google Gemini
   ↓
-AI Response
+Streaming Response
   ↓
-React UI
+Siva AI UI
 ```
 
-### Interview Mode
+### 📎 File Analysis
+
+```text
+File
+ ↓
+Frontend Validation
+ ↓
+FastAPI
+ ↓
+File Processing
+ ↓
+Google Gemini
+ ↓
+AI Understanding
+ ↓
+Response
+```
+
+### 🎯 Interview
 
 ```text
 Candidate
     ↓
-Microphone / Camera
+🎤 Voice + 📹 Camera
     ↓
-Voice Recognition
+Interview Session
     ↓
-Interview Backend
+FastAPI
     ↓
 Google Gemini
     ↓
 AI Interviewer
     ↓
-Text + Speech
+💬 Text + 🔊 Speech
     ↓
 Candidate
-```
-
-### File Analysis
-
-```text
-User Upload
-    ↓
-Frontend Validation
-    ↓
-FastAPI
-    ↓
-File Extraction / Multimodal Processing
-    ↓
-Google Gemini
-    ↓
-AI Response
 ```
 
 ---
 
 # 🛠️ Tech Stack
 
-| Layer           | Technology       | Purpose                                  |
-| --------------- | ---------------- | ---------------------------------------- |
-| Frontend        | React            | User interface                           |
-| Language        | JavaScript       | Application logic                        |
-| Styling         | CSS              | Responsive UI                            |
-| Backend         | Python           | Server-side logic                        |
-| API Framework   | FastAPI          | REST API                                 |
-| Server          | Uvicorn          | ASGI server                              |
-| AI              | Google Gemini    | AI generation & multimodal understanding |
-| Database        | MongoDB          | Persistent application data              |
-| Database Driver | Motor / PyMongo  | MongoDB integration                      |
-| Authentication  | Clerk            | User authentication                      |
-| File Uploads    | python-multipart | Multipart requests                       |
-| Documents       | python-docx      | DOCX processing                          |
-| Spreadsheets    | OpenPyXL / xlrd  | Excel processing                         |
-| Images          | Pillow           | Image processing                         |
-| HTTP            | HTTPX            | Async HTTP communication                 |
-| Deployment      | Vercel           | Frontend deployment                      |
+| Layer | Technology |
+|---|---|
+| ⚛️ Frontend | React |
+| 🟨 Language | JavaScript |
+| 🎨 Styling | CSS |
+| 🐍 Backend | Python |
+| ⚡ API | FastAPI |
+| 🚀 Server | Uvicorn |
+| ✨ AI | Google Gemini |
+| 🍃 Database | MongoDB |
+| 🔐 Authentication | Clerk |
+| 📎 File Uploads | python-multipart |
+| 📄 Documents | python-docx |
+| 📊 Spreadsheets | openpyxl · xlrd |
+| 🖼️ Images | Pillow |
+| 🌐 HTTP | HTTPX |
+| ▲ Deployment | Vercel |
 
 ---
 
 # 📦 Backend Dependencies
-
-The current backend uses:
 
 ```text
 fastapi
@@ -349,207 +383,111 @@ Siva-AI/
 └── README.md
 ```
 
-> The exact internal structure may evolve as the project grows.
->
-> #
-
 ---
 
 # 🌐 Live Demo
 
-\<div align="center">
+<div align="center">
 
-### 🚀 Try Siva AI
+<a href="https://siva-ai-one.vercel.app/">
+  <img src="https://img.shields.io/badge/🚀%20TRY%20SIVA%20AI-6C63FF?style=for-the-badge&labelColor=18181B" alt="Try Siva AI">
+</a>
 
-\<a href="[https://siva-ai-one.vercel.app/](https://siva-ai-one.vercel.app/)">
-&#x20; \<img src="[https://img.shields.io/badge/OPEN_SIVA_AI-Visit_Live_App-6C63FF?style=for-the-badge&logo=vercel&logoColor=white](https://img.shields.io/badge/OPEN_SIVA_AI-Visit_Live_App-6C63FF?style=for-the-badge\&logo=vercel\&logoColor=white)" alt="Open Siva AI"/>
-\</a>
+<br><br>
 
-\<br/>\<br/>
+<a href="https://siva-ai-one.vercel.app/">
+  <strong>https://siva-ai-one.vercel.app/</strong>
+</a>
 
-[**https://siva-ai-one.vercel.app/**](https://siva-ai-one.vercel.app/)
-
-\</div>
-
----
-
-# 🔌 API
-
-Siva AI uses FastAPI as the backend API layer.
-
-After starting the backend, API documentation is automatically available through:
-
-```text
-/docs
-```
-
-FastAPI provides interactive Swagger documentation for the registered endpoints and schemas.
-
-The exact API routes and payloads may evolve with the application.
-
----
-
-# 🗄️ Data Layer
-
-MongoDB is used for persistent application data.
-
-It can support application-level data such as:
-
-- User-specific conversations
-- Chat messages
-- Conversation identifiers
-- Chat history
-- Saved memory
-- Application metadata
-
-MongoDB access is handled through Python database libraries including **Motor** and **PyMongo**.
-
----
-
-# 🚀 Deployment
-
-## Frontend
-
-The frontend is deployed using **Vercel**.
-
-Deployment flow:
-
-```text
-GitHub
-   ↓
-Vercel
-   ↓
-React Build
-   ↓
-Production
-```
-
-Live application:
-
-[**https://siva-ai-one.vercel.app/**](https://siva-ai-one.vercel.app/)
-
----
-
-## Backend
-
-The FastAPI backend can be deployed on any platform that supports Python applications.
-
-Production deployment should include:
-
-- Environment variables
-- Secure CORS configuration
-- MongoDB connectivity
-- Gemini API connectivity
-- Clerk configuration
-- Production frontend API URL
-- Error handling
-- Logging and monitoring
-
----
-
-# 🔒 Security
-
-Siva AI follows several important security practices:
-
-- API keys remain on the backend
-- `.env` is excluded from Git
-- Authentication is handled through Clerk
-- User-specific application data is separated
-- Uploaded files are processed temporarily
-- Incoming requests are validated
-- CORS should be restricted in production
-- Sensitive information should not be logged
+</div>
 
 ---
 
 # 🗺️ Roadmap
 
-Siva AI is actively evolving.
+Siva AI is actively evolving toward a complete AI workspace.
 
-### Planned / Future Improvements
+### 🔮 Next
 
 - 🧠 Advanced conversation intelligence
-- 📊 AI performance dashboard
-- 🎯 Interview performance evaluation
+- 📊 Interview performance dashboard
+- 🎯 Automated interview evaluation
 - 📈 Interview score tracking
 - 📚 Personalized study plans
-- 💻 Code execution / playground
+- 💻 Code execution playground
 - 🌐 Web search with citations
-- 🎙️ More advanced real-time voice interaction
+- 🎙️ Advanced real-time voice interaction
 - 📝 Canvas / document workspace
 - 🔍 Smarter conversation retrieval
-- ⚡ Performance and UX improvements
 
-The long-term direction is to evolve Siva AI from an AI chatbot into a **personal AI workspace and interview companion**.
+### 🚀 Long-Term Vision
+
+```text
+        AI Assistant
+             ↓
+    Personalized Context
+             ↓
+       Interview Coach
+             ↓
+     Learning Assistant
+             ↓
+        AI Workspace
+```
 
 ---
 
 # 🤝 Contributing
 
-Contributions, suggestions and improvements are welcome.
+Contributions, ideas and improvements are welcome.
 
-### Basic workflow
-
-```bash
-git clone https://github.com/sachinydv0002/Siva-AI.git
-
-cd Siva-AI
-
-git checkout -b feature/your-feature
-
-# Make your changes
-
-git add .
-
-git commit -m "Add your feature"
-
-git push origin feature/your-feature
-```
-
-Then open a Pull Request.
+If you find a bug or have a feature idea, feel free to open an **Issue** or submit a **Pull Request**.
 
 ---
 
 # 👨‍💻 Developer
 
-\<div align="center">
+<div align="center">
 
-## Sachin Kumar
+### Sachin Kumar
 
-BTech CSE • Full-Stack Developer • AI Enthusiast
+**BTech CSE · Full-Stack Developer · AI Enthusiast**
 
-\<a href="[https://github.com/sachinydv0002/](https://github.com/sachinydv0002/)">
-&#x20; \<img src="[https://img.shields.io/badge/GitHub-sachinydv0002-181717?style=for-the-badge&logo=github&logoColor=white](https://img.shields.io/badge/GitHub-sachinydv0002-181717?style=for-the-badge\&logo=github\&logoColor=white)" alt="GitHub"/>
-\</a>
+<br>
 
-\<a href="[https://www.youtube.com/@Sachinydv0002-sde](https://www.youtube.com/@Sachinydv0002-sde)">
-&#x20; \<img src="[https://img.shields.io/badge/YouTube-Growth_with_Sachin-FF0000?style=for-the-badge&logo=youtube&logoColor=white](https://img.shields.io/badge/YouTube-Growth_with_Sachin-FF0000?style=for-the-badge\&logo=youtube\&logoColor=white)" alt="YouTube"/>
-\</a>
+<a href="https://github.com/sachinydv0002/">
+  <img src="https://img.shields.io/badge/GitHub-sachinydv0002-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub">
+</a>
+&nbsp;
+<a href="https://www.youtube.com/@Sachinydv0002-sde">
+  <img src="https://img.shields.io/badge/YouTube-Growth_with_Sachin-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="YouTube">
+</a>
 
-\<br/>\<br/>
+<br><br>
 
 **Building Siva AI with React, FastAPI, Google Gemini and MongoDB.**
 
-\</div>
+</div>
 
 ---
 
-\<div align="center">
+<div align="center">
 
-# 💜 Experience Siva AI
+# 💜 Siva AI
 
 ### Your conversations. Your context. Your AI.
 
-\<a href="[https://siva-ai-one.vercel.app/](https://siva-ai-one.vercel.app/)">
-&#x20; \<img src="[https://img.shields.io/badge/🚀\_LAUNCH_SIVA_AI-6C63FF?style=for-the-badge](https://img.shields.io/badge/🚀_LAUNCH_SIVA_AI-6C63FF?style=for-the-badge)" alt="Launch Siva AI"/>
-\</a>
+<br>
 
-\<br/>\<br/>
+<a href="https://siva-ai-one.vercel.app/">
+  <img src="https://img.shields.io/badge/🚀%20LAUNCH%20SIVA%20AI-6C63FF?style=for-the-badge&labelColor=18181B" alt="Launch Siva AI">
+</a>
 
-⭐ **If you find Siva AI interesting, consider starring the repository.**
+<br><br>
 
-\<br/>
+⭐ **If you like Siva AI, consider giving the repository a star.**
 
-\<sub>Designed and developed by Sachin Kumar.\</sub>
+<br>
 
-\</div>
+<sub>Designed and developed by Sachin Kumar.</sub>
+
+</div>
