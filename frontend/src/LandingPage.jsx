@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   ArrowDown,
   ArrowRight,
@@ -69,11 +70,10 @@ function BrandMark({ compact = false }) {
   )
 }
 
-function Composer({ onSend, attachments, onAttachmentsChange }) {
+function Composer({ onSend, attachments, onAttachmentsChange, textareaRef }) {
   const [draft, setDraft] = useState('')
   const [suggestionIndex, setSuggestionIndex] = useState(0)
   const composerRef = useRef(null)
-  const textareaRef = useRef(null)
   const scheduleVisibilityCheckRef = useRef(() => {})
 
   useEffect(() => {
@@ -125,7 +125,7 @@ function Composer({ onSend, attachments, onAttachmentsChange }) {
       viewport?.removeEventListener('scroll', keepComposerVisible)
       window.removeEventListener('resize', keepComposerVisible)
     }
-  }, [])
+  }, [textareaRef])
 
   function submit(event) {
     event.preventDefault()
@@ -204,16 +204,12 @@ function LandingAccountControl({
   accountDisplayName,
   accountMenuOpen,
   onToggleAccountMenu,
-  onCloseAccountMenu,
-  onOpenAccount,
-  onOpenSavedMemory,
-  onOpenSettings,
-  onSignOut,
-  onRecentChats,
+  triggerRef,
 }) {
   return (
     <div className="landing-account-control">
       <button
+        ref={triggerRef}
         type="button"
         className={`landing-account-trigger ${accountMenuOpen ? 'active' : ''}`}
         onClick={onToggleAccountMenu}
@@ -229,22 +225,6 @@ function LandingAccountControl({
         <span className="landing-account-name">{accountDisplayName || 'Your account'}</span>
         {accountMenuOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
       </button>
-      {accountMenuOpen && (
-        <AccountMenu
-          isLoaded
-          isSignedIn
-          user={user}
-          accountDisplayName={accountDisplayName}
-          onOpenAccount={onOpenAccount}
-          onOpenSavedMemory={onOpenSavedMemory}
-          onOpenSettings={onOpenSettings}
-          onSignOut={onSignOut}
-          onClose={onCloseAccountMenu}
-          onRecentChats={onRecentChats}
-          className="landing-account-popover"
-          landingLabels
-        />
-      )}
     </div>
   )
 }
@@ -265,22 +245,89 @@ function LandingNavbar({
   onRecentChats,
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const desktopAccountTriggerRef = useRef(null)
+  const mobileAccountTriggerRef = useRef(null)
+  const accountPopoverRef = useRef(null)
   const signedIn = isLoaded && isSignedIn
-  const accountControl = (
-    <LandingAccountControl
-      isSignedIn={signedIn}
-      user={user}
-      accountDisplayName={accountDisplayName}
-      accountMenuOpen={accountMenuOpen}
-      onToggleAccountMenu={onToggleAccountMenu}
-      onCloseAccountMenu={onCloseAccountMenu}
-      onOpenAccount={onOpenAccount}
-      onOpenSavedMemory={onOpenSavedMemory}
-      onOpenSettings={onOpenSettings}
-      onSignOut={onSignOut}
-      onRecentChats={onRecentChats}
-    />
-  )
+
+  useLayoutEffect(() => {
+    if (!accountMenuOpen) return undefined
+
+    const positionPopover = () => {
+      const popover = accountPopoverRef.current
+      if (!popover) return
+      const desktopTrigger = desktopAccountTriggerRef.current
+      const mobileTrigger = mobileAccountTriggerRef.current
+      const trigger = mobileTrigger?.getClientRects().length
+        ? mobileTrigger
+        : desktopTrigger?.getClientRects().length
+          ? desktopTrigger
+          : null
+      const viewport = window.visualViewport
+      const viewportLeft = viewport?.offsetLeft ?? 0
+      const viewportTop = viewport?.offsetTop ?? 0
+      const viewportWidth = viewport?.width ?? window.innerWidth
+      const viewportHeight = viewport?.height ?? window.innerHeight
+      const viewportRight = viewportLeft + viewportWidth
+      const viewportBottom = viewportTop + viewportHeight
+      const margin = 12
+      const gap = 8
+      const width = Math.max(0, Math.min(280, viewportWidth - margin * 2))
+
+      if (!trigger) {
+        popover.style.setProperty('--landing-account-top', `${viewportTop + margin}px`)
+        popover.style.setProperty('--landing-account-left', `${viewportLeft + margin}px`)
+        popover.style.setProperty('--landing-account-width', `${width}px`)
+        popover.style.setProperty('--landing-account-max-height', `${Math.max(0, viewportHeight - margin * 2)}px`)
+        return
+      }
+
+      const desiredHeight = Math.max(0, Math.min(popover.scrollHeight, viewportHeight - margin * 2))
+      const triggerRect = trigger.getBoundingClientRect()
+      const spaceAbove = Math.max(0, triggerRect.top - viewportTop - gap - margin)
+      const spaceBelow = Math.max(0, viewportBottom - margin - triggerRect.bottom - gap)
+      const opensDown = spaceBelow >= desiredHeight || spaceAbove === 0
+      const availableHeight = opensDown ? spaceBelow : spaceAbove
+      const maxHeight = Math.max(0, Math.min(viewportHeight - margin * 2, availableHeight))
+      const visibleHeight = Math.min(desiredHeight, maxHeight)
+      const top = opensDown
+        ? Math.max(viewportTop + margin, Math.min(triggerRect.bottom + gap, viewportBottom - margin - visibleHeight))
+        : Math.max(viewportTop + margin, triggerRect.top - gap - visibleHeight)
+      const left = Math.max(
+        viewportLeft + margin,
+        Math.min(triggerRect.right - width, viewportRight - margin - width),
+      )
+
+      popover.style.setProperty('--landing-account-top', `${top}px`)
+      popover.style.setProperty('--landing-account-left', `${left}px`)
+      popover.style.setProperty('--landing-account-width', `${width}px`)
+      popover.style.setProperty('--landing-account-max-height', `${maxHeight}px`)
+    }
+
+    positionPopover()
+    window.addEventListener('resize', positionPopover)
+    window.addEventListener('scroll', positionPopover, true)
+    window.visualViewport?.addEventListener('resize', positionPopover)
+    window.visualViewport?.addEventListener('scroll', positionPopover)
+
+    const observer = typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(positionPopover)
+    if (observer) {
+      observer.observe(accountPopoverRef.current)
+      if (desktopAccountTriggerRef.current) observer.observe(desktopAccountTriggerRef.current)
+      if (mobileAccountTriggerRef.current) observer.observe(mobileAccountTriggerRef.current)
+    }
+
+    return () => {
+      window.removeEventListener('resize', positionPopover)
+      window.removeEventListener('scroll', positionPopover, true)
+      window.visualViewport?.removeEventListener('resize', positionPopover)
+      window.visualViewport?.removeEventListener('scroll', positionPopover)
+      observer?.disconnect()
+    }
+  }, [accountMenuOpen])
+
   return (
     <header className="landing-nav-wrap">
       <nav className="landing-nav" aria-label="Main navigation">
@@ -291,14 +338,32 @@ function LandingNavbar({
           <a href="#interview" onClick={() => setMenuOpen(false)}>Interview Mode</a>
           <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
           <div className="landing-mobile-actions">
-            {signedIn ? accountControl : <a className="landing-nav-login" href="/sign-in">Log in</a>}
+            {signedIn ? (
+              <LandingAccountControl
+                isSignedIn={signedIn}
+                user={user}
+                accountDisplayName={accountDisplayName}
+                accountMenuOpen={accountMenuOpen}
+                onToggleAccountMenu={onToggleAccountMenu}
+                triggerRef={mobileAccountTriggerRef}
+              />
+            ) : <a className="landing-nav-login" href="/sign-in">Log in</a>}
             <button className="landing-button primary" type="button" onClick={() => { setMenuOpen(false); onStart('chat') }}>
               Get started <ArrowRight size={16} />
             </button>
           </div>
         </div>
         <div className="landing-nav-actions">
-          {signedIn ? accountControl : <a className="landing-nav-login" href="/sign-in">Log in</a>}
+          {signedIn ? (
+            <LandingAccountControl
+              isSignedIn={signedIn}
+              user={user}
+              accountDisplayName={accountDisplayName}
+              accountMenuOpen={accountMenuOpen}
+              onToggleAccountMenu={onToggleAccountMenu}
+              triggerRef={desktopAccountTriggerRef}
+            />
+          ) : <a className="landing-nav-login" href="/sign-in">Log in</a>}
           <button className="landing-button primary" type="button" onClick={() => onStart('chat')}>
             Get started <ArrowRight size={16} />
           </button>
@@ -313,11 +378,29 @@ function LandingNavbar({
           {menuOpen ? <X size={21} /> : <Menu size={21} />}
         </button>
       </nav>
+      {accountMenuOpen && signedIn && createPortal(
+        <AccountMenu
+          isLoaded={isLoaded}
+          isSignedIn={signedIn}
+          user={user}
+          accountDisplayName={accountDisplayName}
+          onOpenAccount={onOpenAccount}
+          onOpenSavedMemory={onOpenSavedMemory}
+          onOpenSettings={onOpenSettings}
+          onSignOut={onSignOut}
+          onClose={onCloseAccountMenu}
+          onRecentChats={onRecentChats}
+          className="landing-account-popover"
+          landingLabels
+          popoverRef={accountPopoverRef}
+        />,
+        document.body,
+      )}
     </header>
   )
 }
 
-function HeroSection({ onSend, attachments, onAttachmentsChange }) {
+function HeroSection({ onSend, attachments, onAttachmentsChange, textareaRef }) {
   return (
     <section className="landing-hero landing-container" aria-labelledby="hero-title">
       <div className="landing-hero-copy">
@@ -328,6 +411,7 @@ function HeroSection({ onSend, attachments, onAttachmentsChange }) {
           onSend={onSend}
           attachments={attachments}
           onAttachmentsChange={onAttachmentsChange}
+          textareaRef={textareaRef}
         />
         <p className="landing-composer-note"><LockKeyhole size={13} /> Chat as a guest, or sign in to save history</p>
         <a className="landing-scroll-hint" href="#experiences">Discover Siva-AI <ArrowDown size={14} /></a>
@@ -666,8 +750,16 @@ export default function LandingPage({
   onSignOut,
   onRecentChats,
 }) {
+  const composerTextareaRef = useRef(null)
+  const focusComposerFromPage = (event) => {
+    if (event.target.closest?.('button, a, input, textarea, select, summary, [role], [tabindex], article, header, nav, .landing-account-popover')) {
+      return
+    }
+    composerTextareaRef.current?.focus({ preventScroll: true })
+  }
+
   return (
-    <div className="siva-landing" id="home">
+    <div className="siva-landing" id="home" onClick={focusComposerFromPage}>
       <div className="landing-ambient landing-ambient-one" aria-hidden="true" />
       <div className="landing-ambient landing-ambient-two" aria-hidden="true" />
       <LandingNavbar
@@ -690,6 +782,7 @@ export default function LandingPage({
           onSend={onSend}
           attachments={attachments}
           onAttachmentsChange={onAttachmentsChange}
+          textareaRef={composerTextareaRef}
         />
         <HighlightsSection />
         <ExperienceCards onStart={onStart} />

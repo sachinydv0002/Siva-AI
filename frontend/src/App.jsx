@@ -178,7 +178,11 @@ function WorkspaceApp({ pathname, navigate }) {
     ? initialAppState?.chats?.find((chat) =>
       !chat.temporary
       && chat.mode === initialRoute.page
-      && (!initialRoute.chatId || encodeURIComponent(chat.id) === initialRoute.chatId)
+      && (
+        initialRoute.chatId
+          ? encodeURIComponent(chat.id) === initialRoute.chatId
+          : initialRoute.page === 'interview'
+      )
     )
     : null
   const [routeStartupChat] = useState(() => {
@@ -262,6 +266,10 @@ function WorkspaceApp({ pathname, navigate }) {
   const chatsRef = useRef(initialChats)
   const handleSelectChatRef = useRef(null)
   const pathnameRef = useRef(pathname)
+  const routePathRef = useRef(pathname)
+  const noIdChatRef = useRef(
+    initialRoute.page === 'chat' && !initialRoute.chatId ? routeStartupChat : null
+  )
   const activeViewRef = useRef(activeView)
 
   useEffect(() => {
@@ -356,7 +364,7 @@ function WorkspaceApp({ pathname, navigate }) {
   // Close the small menus when the user clicks elsewhere.
   useEffect(() => {
     function closePopovers(event) {
-      if (!event.target.closest('.sidebar-bottom, .landing-account-control')) {
+      if (!event.target.closest('.sidebar-bottom, .landing-account-control, .landing-account-popover')) {
         setSocialOpen(false)
         closeAccountMenu()
       }
@@ -367,6 +375,11 @@ function WorkspaceApp({ pathname, navigate }) {
 
   useEffect(() => {
     const route = getWorkspaceRoute(pathname)
+    if (routePathRef.current !== pathname) {
+      routePathRef.current = pathname
+      noIdChatRef.current = null
+    }
+
     setShowLanding(route.page === 'landing')
     setSettingsOpen(route.page === 'settings')
     setAccountOpen(route.page === 'account')
@@ -385,8 +398,17 @@ function WorkspaceApp({ pathname, navigate }) {
       : null
     if (route.chatId && !matchingChat && (!isLoaded || isSignedIn)) return
 
-    const selectedChat = matchingChat
-      ?? (!route.chatId ? chatsRef.current.find((chat) => !chat.temporary && chat.mode === route.page) : null)
+    let selectedChat = matchingChat
+    if (!route.chatId && route.page === 'chat') {
+      selectedChat = noIdChatRef.current
+      if (!selectedChat) {
+        selectedChat = createChat('chat')
+        noIdChatRef.current = selectedChat
+        setChats((previous) => [selectedChat, ...previous])
+      }
+    } else if (!route.chatId && route.page === 'interview') {
+      selectedChat = chatsRef.current.find((chat) => !chat.temporary && chat.mode === route.page)
+    }
 
     if (selectedChat) {
       if (activeChatIdRef.current !== selectedChat.id) {
