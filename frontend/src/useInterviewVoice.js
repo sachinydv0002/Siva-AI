@@ -86,22 +86,6 @@ function isExpectedRecognitionError(error) {
   return error?.name === 'InvalidStateError'
 }
 
-function speechLooksLikeCandidateSpeech(transcript, spokenWords) {
-  const words = normalizeWords(transcript)
-
-  if (!words.length) return false
-  if (!spokenWords || spokenWords.size === 0) return true
-
-  const candidateWords = words.filter(
-    (word) => !spokenWords.has(word)
-  )
-
-  return (
-    candidateWords.length >=
-    Math.max(1, Math.ceil(words.length * 0.5))
-  )
-}
-
 export default function useInterviewVoice({
   messages,
   isStreaming,
@@ -160,7 +144,6 @@ export default function useInterviewVoice({
   const onSendMessageRef = useRef(onSendMessage)
   const startRecognitionRef = useRef(() => {})
   const speakResponseRef = useRef(() => {})
-  const spokenWordsRef = useRef(new Set())
 
   function setMicrophoneState(enabled) {
     microphoneEnabledRef.current = enabled
@@ -383,7 +366,6 @@ export default function useInterviewVoice({
   function cancelSpeech() {
     currentUtteranceRef.current = null
     sivaSpeakingRef.current = false
-    spokenWordsRef.current.clear()
 
     stopBargeInMonitor()
 
@@ -459,7 +441,8 @@ export default function useInterviewVoice({
     setPartialTranscript('')
     setVoiceState('processing')
 
-    // Keep SpeechRecognition alive between turns to avoid repeated browser mic activation/deactivation sounds.
+    stopRecognition('processing')
+
     onSendMessageRef.current(
       answer,
       'interview',
@@ -511,6 +494,8 @@ export default function useInterviewVoice({
       !isCurrentSession(generation) ||
       !shouldListenRef.current ||
       !microphoneEnabledRef.current ||
+      sivaSpeakingRef.current ||
+      processingRef.current ||
       recognitionRef.current ||
       restartTimerRef.current
     ) {
@@ -557,6 +542,7 @@ export default function useInterviewVoice({
       !mountedRef.current ||
       !sessionActiveRef.current ||
       endedRef.current ||
+      sivaSpeakingRef.current ||
       !shouldListenRef.current ||
       !microphoneEnabledRef.current ||
       processingRef.current ||
@@ -620,78 +606,15 @@ export default function useInterviewVoice({
             ? 'candidate-speaking'
             : 'listening'
         )
-      } else {
-        setVoiceState('speaking')
       }
     }
 
     recognition.onresult = (event) => {
       if (
         !isCurrentSession(generation) ||
-        recognitionRef.current !== recognition
+        recognitionRef.current !== recognition ||
+        sivaSpeakingRef.current
       ) {
-        return
-      }
-
-      /*
-       * Keep SpeechRecognition alive while Siva is speaking.
-       * Chrome can then hear the candidate during TTS instead of
-       * waiting for Siva to finish.
-       *
-       * SpeechRecognition can also hear Siva's own TTS through the
-       * device microphone. We compare the recognition result with
-       * the words currently being spoken by Siva and only interrupt
-       * when a meaningful amount of different speech is detected.
-       */
-      if (sivaSpeakingRef.current) {
-        let spokenCandidate = ''
-
-        for (
-          let index = event.resultIndex;
-          index < event.results.length;
-          index += 1
-        ) {
-          const transcript =
-            event.results[index]?.[0]?.transcript?.trim() ?? ''
-
-          if (transcript) {
-            spokenCandidate += `${transcript} `
-          }
-        }
-
-        spokenCandidate = spokenCandidate.trim()
-
-        if (
-          spokenCandidate &&
-          speechLooksLikeCandidateSpeech(
-            spokenCandidate,
-            spokenWordsRef.current
-          )
-        ) {
-          /*
-           * Do not submit the interruption as an answer yet.
-           * First stop TTS, then let the same recognition instance
-           * continue collecting the candidate's complete answer.
-           */
-          interruptSpeech()
-
-          const existingInterim =
-            interimTranscriptRef.current.trim()
-
-          if (spokenCandidate) {
-            interimTranscriptRef.current =
-              `${existingInterim} ${spokenCandidate}`.trim()
-
-            setPartialTranscript(
-              `${finalTranscriptRef.current} ${interimTranscriptRef.current}`.trim()
-            )
-          }
-        }
-
-        return
-      }
-
-      if (processingRef.current || isStreamingRef.current) {
         return
       }
 
@@ -788,7 +711,7 @@ export default function useInterviewVoice({
       }
     }
 
-        recognition.onerror = (event) => {
+    recognition.onerror = (event) => {
       if (
         !isCurrentSession(generation) ||
         recognitionRef.current !== recognition
@@ -857,17 +780,11 @@ export default function useInterviewVoice({
         return
       }
 
-      if (intentionalStop === 'processing') {
-        if (shouldListenRef.current && microphoneEnabledRef.current) {
-          scheduleRecognitionRestart(generation)
-        }
-        return
-      }
-
-      if (processingRef.current || isStreamingRef.current) {
-        if (shouldListenRef.current && microphoneEnabledRef.current) {
-          scheduleRecognitionRestart(generation)
-        }
+      if (
+        intentionalStop === 'processing' ||
+        processingRef.current ||
+        isStreamingRef.current
+      ) {
         return
       }
 
@@ -963,23 +880,12 @@ export default function useInterviewVoice({
 
     sivaSpeakingRef.current = true
 
-    spokenWordsRef.current = new Set(
-      normalizeWords(cleanText)
-    )
-
     if (
       microphoneEnabledRef.current &&
       sessionActiveRef.current
     ) {
       shouldListenRef.current = true
-
-      /*
-       * Do NOT abort SpeechRecognition here.
-       * Keeping it alive is what enables barge-in while Siva speaks.
-       */
-      if (!recognitionRef.current) {
-        startRecognitionRef.current()
-      }
+      discardRecognition()
     }
 
     const language = getSpeechLanguage(cleanText)
@@ -1010,10 +916,9 @@ export default function useInterviewVoice({
       sivaSpeakingRef.current = true
       setVoiceState('speaking')
 
-      /*
-       * SpeechRecognition itself is the microphone owner.
-       * Do not open a second getUserMedia stream here.
-       */
+      if (microphoneEnabledRef.current) {
+        startBargeInMonitor()
+      }
     }
 
     utterance.onend = () => {
@@ -1125,7 +1030,6 @@ export default function useInterviewVoice({
 
     finalTranscriptRef.current = ''
     interimTranscriptRef.current = ''
-    spokenWordsRef.current.clear()
 
     restartAttemptsRef.current = 0
 
@@ -1219,7 +1123,7 @@ export default function useInterviewVoice({
 
     if (sivaSpeakingRef.current) {
       setVoiceState('speaking')
-      startRecognitionRef.current()
+      startBargeInMonitor()
     } else {
       startRecognitionRef.current()
     }
@@ -1311,7 +1215,7 @@ export default function useInterviewVoice({
     }
   }, [])
 
-    useEffect(() => {
+  useEffect(() => {
     isStreamingRef.current = isStreaming
 
     if (isStreaming) {
@@ -1329,7 +1233,8 @@ export default function useInterviewVoice({
 
       speechEndTimerRef.current = null
 
-      // Keep recognition alive while the backend is streaming.
+      stopRecognition('processing')
+
       return
     }
 
