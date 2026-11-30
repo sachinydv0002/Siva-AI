@@ -95,6 +95,29 @@ const createChat = (mode = 'chat', { temporary = false } = {}) => ({
   temporary,
 })
 
+function getWorkspaceRoute(pathname) {
+  const path = pathname.replace(/\/+$/, '') || '/'
+  if (path === '/') return { page: 'landing' }
+  if (path === '/settings') return { page: 'settings' }
+  if (path === '/account') return { page: 'account' }
+  if (path === '/account/profile') return { page: 'account-profile' }
+
+  const chatMatch = path.match(/^\/(chat|interview)(?:\/([^/]+))?$/)
+  if (chatMatch) {
+    return {
+      page: chatMatch[1],
+      chatId: chatMatch[2] || null,
+    }
+  }
+
+  return { page: 'landing' }
+}
+
+function getChatPath(chat) {
+  const mode = chat.mode === 'interview' ? 'interview' : 'chat'
+  return `/${mode}/${encodeURIComponent(chat.id)}`
+}
+
 const NAV_ITEMS = [
   { label: 'Home', Icon: Home },
   { label: 'Interview Mode', Icon: BriefcaseBusiness },
@@ -136,23 +159,48 @@ function loadSavedAppState() {
   }
 }
 
-function WorkspaceApp() {
+function WorkspaceApp({ pathname, navigate }) {
   const { isLoaded, isSignedIn, getToken } = useAuth()
   const { signOut, openUserProfile } = useClerk()
   const { user } = useUser()
+  const initialRoute = getWorkspaceRoute(pathname)
   const authenticatedHistoryRequest = useCallback(
     (path, options = {}) => historyRequest(path, options, isSignedIn ? getToken : null),
     [getToken, isSignedIn],
   )
   const [initialAppState] = useState(loadSavedAppState)
+  const initialActiveSavedChat = initialAppState?.chats?.find(
+    (chat) => chat.id === initialAppState?.activeChatId && !chat.temporary
+  )
+  const initialRouteSavedChat = initialRoute.page === 'chat' || initialRoute.page === 'interview'
+    ? initialAppState?.chats?.find((chat) =>
+      !chat.temporary
+      && chat.mode === initialRoute.page
+      && (!initialRoute.chatId || encodeURIComponent(chat.id) === initialRoute.chatId)
+    )
+    : null
+  const [routeStartupChat] = useState(() => {
+    if ((initialRoute.page === 'chat' || initialRoute.page === 'interview') && !initialRouteSavedChat) {
+      return createChat(initialRoute.page)
+    }
+    return null
+  })
+  const [initialChats] = useState(() => {
+    const savedChats = initialAppState?.chats ?? []
+    return routeStartupChat ? [routeStartupChat, ...savedChats] : (savedChats.length ? savedChats : [createChat()])
+  })
   const initialSavedChat = initialAppState?.chats?.find(
     (chat) => chat.id === initialAppState?.activeChatId
   )
   const initialPageWasWelcome = Boolean(
     initialSavedChat && (!Array.isArray(initialSavedChat.messages) || initialSavedChat.messages.length === 0)
   )
-  const [chats, setChats] = useState(() => initialAppState?.chats ?? [createChat('chat')])
-  const [activeChatId, setActiveChatId] = useState(() => initialAppState?.activeChatId ?? initialAppState?.chats?.[0]?.id ?? null)
+  const initialActiveChatId = routeStartupChat?.id
+    ?? initialRouteSavedChat?.id
+    ?? initialActiveSavedChat?.id
+    ?? initialChats[0]?.id
+  const [chats, setChats] = useState(() => initialChats)
+  const [activeChatId, setActiveChatId] = useState(() => initialActiveChatId)
   const [message, setMessage] = useState('')
   const [editingMessage, setEditingMessage] = useState(null)
   const [isStreaming, setIsStreaming] = useState(false)
@@ -167,16 +215,19 @@ function WorkspaceApp() {
   const touchGestureRef = useRef(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [socialOpen, setSocialOpen] = useState(false)
-  const [accountOpen, setAccountOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(() => initialRoute.page === 'account')
   const [memoriesOpen, setMemoriesOpen] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(() => initialRoute.page === 'settings')
   const [displayNameDraft, setDisplayNameDraft] = useState('')
   const [savingDisplayName, setSavingDisplayName] = useState(false)
   const [savedMemories, setSavedMemories] = useState([])
   const [memoriesLoading, setMemoriesLoading] = useState(false)
   const [toast, setToast] = useState('')
-  const [activeView, setActiveView] = useState(() => initialPageWasWelcome ? 'chat' : (initialAppState?.activeView ?? 'chat'))
-  const [showLanding, setShowLanding] = useState(true)
+  const [activeView, setActiveView] = useState(() => {
+    if (initialRoute.page === 'chat' || initialRoute.page === 'interview') return initialRoute.page
+    return initialPageWasWelcome ? 'chat' : (initialAppState?.activeView ?? 'chat')
+  })
+  const [showLanding, setShowLanding] = useState(() => initialRoute.page === 'landing')
   const [renameOpen, setRenameOpen] = useState(false)
   const [renameDraft, setRenameDraft] = useState('')
   const [renameChatId, setRenameChatId] = useState(null)
@@ -189,12 +240,19 @@ function WorkspaceApp() {
   const abortControllerRef = useRef(null)
   const requestInProgressRef = useRef(false)
   const shouldAutoScrollRef = useRef(true)
-  const activeChatIdRef = useRef(initialAppState?.activeChatId ?? initialAppState?.chats?.[0]?.id ?? null)
-  const chatsRef = useRef(initialAppState?.chats ?? [])
+  const activeChatIdRef = useRef(initialActiveChatId)
+  const chatsRef = useRef(initialChats)
+  const handleSelectChatRef = useRef(null)
+  const pathnameRef = useRef(pathname)
+  const activeViewRef = useRef(activeView)
 
   useEffect(() => {
     chatsRef.current = chats
   }, [chats])
+  useEffect(() => {
+    pathnameRef.current = pathname
+    activeViewRef.current = activeView
+  }, [pathname, activeView])
   const toastTimerRef = useRef(null)
   const sidebarRef = useRef(null)
   const socialPopoverRef = useRef(null)
@@ -214,11 +272,36 @@ function WorkspaceApp() {
   const messages = activeChat?.messages ?? []
   const lastUserMessageIndex = messages.map((item) => item.sender).lastIndexOf('user')
 
+  const accountProfileOpenedRef = useRef(false)
+  const getActiveWorkspacePath = useCallback(() => {
+    const selectedChat = chatsRef.current.find((chat) => chat.id === activeChatIdRef.current)
+    return selectedChat ? getChatPath(selectedChat) : `/${activeView}`
+  }, [activeView])
+  const closeAccountMenu = useCallback(() => {
+    setAccountOpen(false)
+    if (getWorkspaceRoute(pathname).page === 'account') {
+      navigate(getActiveWorkspacePath(), { replace: true })
+    }
+  }, [pathname, navigate, getActiveWorkspacePath])
+  const closeSettings = useCallback(() => {
+    setSettingsOpen(false)
+    navigate(getActiveWorkspacePath(), { replace: true })
+  }, [navigate, getActiveWorkspacePath])
+  const openAccountProfile = useCallback(() => {
+    setAccountOpen(false)
+    setSettingsOpen(false)
+    navigate('/account/profile')
+    if (isLoaded && isSignedIn) {
+      accountProfileOpenedRef.current = true
+      openUserProfile()
+    }
+  }, [isLoaded, isSignedIn, navigate, openUserProfile])
+
   useEffect(() => {
     function closeMenusOnOutsideClick(event) {
       if (sidebarRef.current && !sidebarRef.current.contains(event.target)) {
         setSocialOpen(false)
-        setAccountOpen(false)
+        closeAccountMenu()
       }
       if (!event.target.closest?.('.chat-history-wrap')) {
         setOpenChatMenuId(null)
@@ -234,7 +317,7 @@ function WorkspaceApp() {
     return () => {
       document.removeEventListener('pointerdown', closeMenusOnOutsideClick)
     }
-  }, [])
+  }, [closeAccountMenu])
 
   useEffect(() => {
     if (!activeChat) return
@@ -257,12 +340,75 @@ function WorkspaceApp() {
     function closePopovers(event) {
       if (!event.target.closest('.sidebar-bottom')) {
         setSocialOpen(false)
-        setAccountOpen(false)
+        closeAccountMenu()
       }
     }
     document.addEventListener('pointerdown', closePopovers)
     return () => document.removeEventListener('pointerdown', closePopovers)
-  }, [])
+  }, [closeAccountMenu])
+
+  useEffect(() => {
+    const route = getWorkspaceRoute(pathname)
+    setShowLanding(route.page === 'landing')
+    setSettingsOpen(route.page === 'settings')
+    setAccountOpen(route.page === 'account')
+
+    if (route.page === 'account-profile') return
+    if (route.page !== 'chat' && route.page !== 'interview') return
+
+    setShowLanding(false)
+    setActiveView(route.page)
+    const matchingChat = route.chatId
+      ? chatsRef.current.find((chat) =>
+        !chat.temporary
+        && chat.mode === route.page
+        && encodeURIComponent(chat.id) === route.chatId
+      )
+      : null
+    if (route.chatId && !matchingChat && (!isLoaded || isSignedIn)) return
+
+    const selectedChat = matchingChat
+      ?? (!route.chatId ? chatsRef.current.find((chat) => !chat.temporary && chat.mode === route.page) : null)
+
+    if (selectedChat) {
+      if (activeChatIdRef.current !== selectedChat.id) {
+        handleSelectChatRef.current?.(selectedChat.id, false)
+      }
+      if (!route.chatId || encodeURIComponent(selectedChat.id) !== route.chatId) {
+        navigate(getChatPath(selectedChat), { replace: true })
+      }
+      return
+    }
+
+    const freshChat = createChat(route.page)
+    setChats((previous) => [freshChat, ...previous])
+    setActiveChatId(freshChat.id)
+    activeChatIdRef.current = freshChat.id
+    setMessage('')
+    setEditingMessage(null)
+    setIsStreaming(false)
+    scrollTopRef.current = 0
+    hasRestoredScrollRef.current = true
+    shouldAutoScrollRef.current = true
+    setShowScrollLatest(false)
+    navigate(getChatPath(freshChat), { replace: true })
+  }, [pathname, navigate, isLoaded, isSignedIn])
+
+  useEffect(() => {
+    if (getWorkspaceRoute(pathname).page !== 'account-profile') {
+      accountProfileOpenedRef.current = false
+      return
+    }
+    if (!isLoaded) return
+    if (!isSignedIn) {
+      navigate('/sign-in', { replace: true })
+      return
+    }
+    if (!accountProfileOpenedRef.current) {
+      accountProfileOpenedRef.current = true
+      openUserProfile()
+    }
+  }, [pathname, isLoaded, isSignedIn, navigate, openUserProfile])
 
   // Load server history only for a verified, signed-in Clerk user.
   // Guest conversations remain temporary and are never migrated to an account.
@@ -270,6 +416,12 @@ function WorkspaceApp() {
     let cancelled = false
 
     if (!isLoaded) return () => { cancelled = true }
+    const route = getWorkspaceRoute(pathnameRef.current)
+    const routeMode = route.page === 'interview'
+      ? 'interview'
+      : route.page === 'chat'
+        ? 'chat'
+        : activeViewRef.current
 
     if (!isSignedIn) {
       // A sessionStorage workspace is tab-scoped. Reset it whenever the prior
@@ -281,20 +433,26 @@ function WorkspaceApp() {
       } catch { /* continue with a fresh guest workspace */ }
 
       if (storedOwner !== 'guest') {
-        const freshChat = createChat('chat')
+        const freshChat = createChat(routeMode)
         setChats([freshChat])
         setActiveChatId(freshChat.id)
         activeChatIdRef.current = freshChat.id
-        setActiveView('chat')
+        setActiveView(routeMode)
+        if ((route.page === 'chat' || route.page === 'interview') && !route.chatId) {
+          navigate(getChatPath(freshChat), { replace: true })
+        }
         try {
           window.sessionStorage.setItem(WORKSPACE_OWNER_STORAGE_KEY, 'guest')
         } catch { /* guest chat remains usable in memory */ }
       } else if (!activeChatIdRef.current || !chatsRef.current.some((chat) => chat.id === activeChatIdRef.current)) {
-        const freshChat = createChat('chat')
+        const freshChat = createChat(routeMode)
         setChats([freshChat])
         setActiveChatId(freshChat.id)
         activeChatIdRef.current = freshChat.id
-        setActiveView('chat')
+        setActiveView(routeMode)
+        if ((route.page === 'chat' || route.page === 'interview') && !route.chatId) {
+          navigate(getChatPath(freshChat), { replace: true })
+        }
       }
       return () => { cancelled = true }
     }
@@ -306,11 +464,14 @@ function WorkspaceApp() {
     try {
       storedOwner = window.sessionStorage.getItem(WORKSPACE_OWNER_STORAGE_KEY)
       if (storedOwner !== accountOwner) {
-        const freshChat = createChat('chat')
+        const freshChat = createChat(routeMode)
         setChats([freshChat])
         setActiveChatId(freshChat.id)
         activeChatIdRef.current = freshChat.id
-        setActiveView('chat')
+        setActiveView(routeMode)
+        if ((route.page === 'chat' || route.page === 'interview') && !route.chatId) {
+          navigate(getChatPath(freshChat), { replace: true })
+        }
       }
       window.sessionStorage.setItem(WORKSPACE_OWNER_STORAGE_KEY, accountOwner)
     } catch { /* account history will still load from the server */ }
@@ -338,18 +499,29 @@ function WorkspaceApp() {
 
         if (cancelled) return
 
-        // Keep the workspace on a fresh welcome chat after the app opens or
-        // authentication completes. Previous conversations remain available
-        // in Recent Chats, but are never opened automatically.
-        const welcomeChat = createChat('chat')
-        setChats([welcomeChat, ...completeChats])
+        const currentRoute = getWorkspaceRoute(pathnameRef.current)
+        const currentRouteMode = currentRoute.page === 'interview'
+          ? 'interview'
+          : currentRoute.page === 'chat'
+            ? 'chat'
+            : activeViewRef.current
+        const requestedChat = currentRoute.chatId
+          ? completeChats.find((chat) =>
+            chat.mode === currentRouteMode && encodeURIComponent(chat.id) === currentRoute.chatId
+          )
+          : null
+        const welcomeChat = requestedChat ?? createChat(currentRouteMode)
+        setChats([welcomeChat, ...completeChats.filter((chat) => chat.id !== welcomeChat.id)])
         setActiveChatId(welcomeChat.id)
         activeChatIdRef.current = welcomeChat.id
         setMessage('')
         setEditingMessage(null)
-        setActiveView('chat')
+        setActiveView(currentRouteMode)
         scrollTopRef.current = 0
         hasRestoredScrollRef.current = true
+        if (currentRoute.page === 'chat' || currentRoute.page === 'interview') {
+          navigate(getChatPath(welcomeChat), { replace: true })
+        }
       } catch (error) {
         console.error('Could not load MongoDB chat history:', error)
       }
@@ -357,7 +529,7 @@ function WorkspaceApp() {
 
     loadServerHistory()
     return () => { cancelled = true }
-  }, [isLoaded, isSignedIn, user?.id, authenticatedHistoryRequest])
+  }, [isLoaded, isSignedIn, user?.id, authenticatedHistoryRequest, navigate])
 
   useEffect(() => {
     const viewport = window.visualViewport
@@ -578,14 +750,22 @@ function WorkspaceApp() {
       }).catch((error) => console.error('Could not delete server chat:', error))
     }
     const remaining = chats.filter((chat) => chat.id !== chatId)
-    const nextChats = remaining.length ? remaining : [createChat()]
+    const deletingActiveChat = activeChatIdRef.current === chatId
+    const nextChat = deletingActiveChat
+      ? createChat(chats.find((chat) => chat.id === chatId)?.mode ?? 'chat')
+      : null
+    const nextChats = nextChat
+      ? [nextChat, ...remaining]
+      : remaining.length ? remaining : [createChat()]
     setChats(nextChats)
-    if (activeChatIdRef.current === chatId) {
-      const nextChat = nextChats[0]
+    if (deletingActiveChat) {
       setActiveChatId(nextChat.id)
       activeChatIdRef.current = nextChat.id
       setMessage('')
-      setActiveView(nextChat.mode ?? 'chat')
+      setEditingMessage(null)
+      setActiveView(nextChat.mode)
+      setShowLanding(false)
+      navigate(getChatPath(nextChat), { replace: true })
       abortControllerRef.current?.abort()
       abortControllerRef.current = null
       requestInProgressRef.current = false
@@ -598,19 +778,20 @@ function WorkspaceApp() {
   }
 
   const handleSignOut = useCallback(async () => {
-    setAccountOpen(false)
+    closeAccountMenu()
     try {
       await signOut({ redirectUrl: '/' })
     } catch (error) {
       console.error('Unable to sign out:', error)
       setToast('Could not sign out. Please try again.')
     }
-  }, [signOut])
+  }, [closeAccountMenu, signOut])
 
   function openSettings() {
     setDisplayNameDraft(accountDisplayName === 'Siva AI User' ? '' : accountDisplayName)
     setAccountOpen(false)
     setSettingsOpen(true)
+    navigate('/settings')
   }
 
   async function saveDisplayName(event) {
@@ -711,6 +892,7 @@ function WorkspaceApp() {
     setChats((previous) => [chat, ...previous])
     setActiveChatId(chat.id)
     activeChatIdRef.current = chat.id
+    navigate(getChatPath(chat))
     scrollTopRef.current = 0
     hasRestoredScrollRef.current = true
     shouldAutoScrollRef.current = true
@@ -722,8 +904,8 @@ function WorkspaceApp() {
     handleNewChat('chat', { temporary: currentChat?.temporary !== true })
   }
 
-  function handleSelectChat(chatId) {
-    const selectedChat = chats.find((chat) => chat.id === chatId)
+  const handleSelectChat = useCallback((chatId, updateRoute = true) => {
+    const selectedChat = chatsRef.current.find((chat) => chat.id === chatId)
     const nextMode = selectedChat?.mode === 'interview' ? 'interview' : 'chat'
     setShowLanding(false)
     setActiveView(nextMode)
@@ -746,10 +928,17 @@ function WorkspaceApp() {
     shouldAutoScrollRef.current = true
     setShowScrollLatest(false)
 
+    if (updateRoute) {
+      navigate(selectedChat ? getChatPath(selectedChat) : `/${nextMode}`)
+    }
+
     window.requestAnimationFrame(() => {
       scrollToBottom('auto')
     })
-  }
+  }, [navigate, scrollToBottom])
+  useEffect(() => {
+    handleSelectChatRef.current = handleSelectChat
+  }, [handleSelectChat])
 
   async function sendMessage(textOverride, modeOverride) {
     const userMessage = (
@@ -1017,6 +1206,7 @@ function WorkspaceApp() {
                   onClick={() => {
                     if (label === 'Home') {
                       setShowLanding(true)
+                      navigate('/')
                       setMobileNavOpen(false)
                       setSocialOpen(false)
                       setAccountOpen(false)
@@ -1164,7 +1354,12 @@ function WorkspaceApp() {
             type="button"
             className={`account-trigger ${accountOpen ? 'active' : ''}`}
             onClick={() => {
-              setAccountOpen((value) => !value)
+              if (accountOpen) {
+                closeAccountMenu()
+              } else {
+                setAccountOpen(true)
+                navigate('/account')
+              }
               setSocialOpen(false)
             }}
             aria-expanded={accountOpen}
@@ -1204,7 +1399,7 @@ function WorkspaceApp() {
                 <div className="account-menu-status">Checking your session…</div>
               ) : isSignedIn ? (
                 <>
-                  <button type="button" onClick={() => { setAccountOpen(false); openUserProfile() }}>
+                  <button type="button" onClick={openAccountProfile}>
                     <UserRound size={16} /> Manage account
                   </button>
                   <button type="button" onClick={openSavedMemories}>
@@ -1612,24 +1807,24 @@ function WorkspaceApp() {
       )}
 
       {settingsOpen && (
-        <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSettingsOpen(false) }}>
+        <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeSettings() }}>
           <div className="rename-dialog account-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="account-settings-title">
             <div className="rename-dialog-heading">
               <div className="rename-dialog-icon"><Settings size={18} /></div>
               <div><h2 id="account-settings-title">Account settings</h2><p>Manage your Siva AI profile.</p></div>
-              <button type="button" className="rename-close" onClick={() => setSettingsOpen(false)} aria-label="Close settings"><X size={17} /></button>
+              <button type="button" className="rename-close" onClick={closeSettings} aria-label="Close settings"><X size={17} /></button>
             </div>
             {isSignedIn ? (
               <form onSubmit={saveDisplayName} className="account-settings-form">
                 <label htmlFor="account-display-name">Display name</label>
                 <input id="account-display-name" value={displayNameDraft} onChange={(event) => setDisplayNameDraft(event.target.value)} maxLength={80} placeholder="Enter your name" />
                 <p className="account-settings-help">This name appears in the account section. You can edit other profile details using Manage account.</p>
-                <div className="rename-dialog-actions"><button type="button" className="rename-cancel" onClick={() => { setSettingsOpen(false); openUserProfile() }}>Manage account</button><button type="submit" className="rename-save" disabled={savingDisplayName || !displayNameDraft.trim()}>{savingDisplayName ? 'Saving…' : 'Save name'}</button></div>
+                <div className="rename-dialog-actions"><button type="button" className="rename-cancel" onClick={openAccountProfile}>Manage account</button><button type="submit" className="rename-save" disabled={savingDisplayName || !displayNameDraft.trim()}>{savingDisplayName ? 'Saving…' : 'Save name'}</button></div>
               </form>
             ) : (
               <p>Sign in to manage your profile.</p>
             )}
-            <div className="rename-dialog-actions"><button type="button" className="rename-cancel" onClick={() => setSettingsOpen(false)}>Done</button></div>
+            <div className="rename-dialog-actions"><button type="button" className="rename-cancel" onClick={closeSettings}>Done</button></div>
           </div>
         </div>
       )}
@@ -1718,7 +1913,23 @@ function WorkspaceApp() {
 }
 
 function App() {
-  const path = window.location.pathname
+  const [path, setPath] = useState(() => window.location.pathname)
+  const navigate = useCallback((nextPath, { replace = false } = {}) => {
+    if (window.location.pathname !== nextPath) {
+      if (replace) {
+        window.history.replaceState(null, '', nextPath)
+      } else {
+        window.history.pushState(null, '', nextPath)
+      }
+    }
+    setPath(window.location.pathname)
+  }, [])
+
+  useEffect(() => {
+    const handlePopState = () => setPath(window.location.pathname)
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
 
   if (path.startsWith('/sign-in')) {
     return (
@@ -1798,7 +2009,7 @@ function App() {
     )
   }
 
-  return <WorkspaceApp />
+  return <WorkspaceApp pathname={path} navigate={navigate} />
 }
 
 export default App
