@@ -501,7 +501,7 @@
 }
 
 .landing-why { padding-top: 82px; padding-bottom: 76px; }
-.why-siva-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.why-siva-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 .why-siva-card { min-width: 0; padding: 18px 16px; border: 1px solid rgba(255,255,255,.1); border-radius: 17px; background: linear-gradient(145deg, rgba(255,255,255,.05), rgba(255,255,255,.02)); box-shadow: inset 0 1px 0 rgba(255,255,255,.045); }
 .why-siva-icon { display: grid; width: 35px; height: 35px; place-items: center; border: 1px solid rgba(245,143,124,.2); border-radius: 11px; background: rgba(245,143,124,.08); color: var(--landing-coral); }
 .why-siva-card h3 { margin: 14px 0 7px; color: #f2efed; font-size: 13px; font-weight: 650; }
@@ -555,4 +555,28 @@
   .pricing-feature-row .pricing-included { gap: 3px; }
   .pricing-feature-row .pricing-included svg { width: 12px; height: 12px; }
   .pricing-disclaimer { font-size: 8px; }
+}
+
+
+
+.pricing-price strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  font-size: 32px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+}
+
+.pricing-price .currency,
+.pricing-price .old-price {
+  font-size: 32px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+}
+
+.pricing-price .old-price {
+  color: #aaa5a6 !important;
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
 }

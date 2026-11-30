@@ -48,6 +48,7 @@ const productValues = [
   { Icon: LockKeyhole, title: 'Private', detail: 'Account histories are kept separate; guest chats stay in your current tab.' },
   { Icon: Sparkles, title: 'Simple', detail: 'Questions, chat history, memory, and interview prep in one workspace.' },
   { Icon: Zap, title: 'Evolving', detail: 'Built to keep improving for learning, coding, and preparation.' },
+  { Icon: Code2, title: 'Developer', detail: 'Built for coding, problem-solving, projects, and technical learning.' },
 ]
 
 function BrandMark({ compact = false }) {
@@ -420,7 +421,13 @@ function FreeSection({ onStart }) {
         <div className="pricing-cards">
           <article className="pricing-card pricing-reference">
             <span className="pricing-plan-label">OTHER AI ASSISTANTS</span>
-            <p className="pricing-price"><strong>₹399</strong><span>/ month</span></p>
+            <p className="pricing-price">
+  <strong>
+    <span className="currency">₹</span>
+    <span className="old-price">399</span>
+  </strong>
+  <span>/ month</span>
+</p>
             <p className="pricing-plan-note">Generic reference price. Plans and features vary by provider.</p>
           </article>
           <article className="pricing-card pricing-siva">
