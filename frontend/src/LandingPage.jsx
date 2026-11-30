@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowRight,
@@ -8,6 +8,7 @@ import {
   BriefcaseBusiness,
   Check,
   ChevronDown,
+  ChevronUp,
   Code2,
   Database,
   Layers3,
@@ -23,6 +24,7 @@ import {
   Zap,
 } from 'lucide-react'
 import './LandingPage.css'
+import AccountMenu from './AccountMenu.jsx'
 
 const highlights = [
   { Icon: Sparkles, title: 'AI powered', detail: 'Google Gemini integration' },
@@ -41,6 +43,7 @@ const features = [
 ]
 
 const workflow = ['Choose role', 'AI interviewer', 'Answer questions', 'Get feedback', 'Improve']
+const KEYBOARD_VIEWPORT_THRESHOLD = 80
 
 const productValues = [
   { Icon: Brain, title: 'Personalized', detail: 'Saved memory can retain useful context for signed-in conversations.' },
@@ -62,6 +65,72 @@ function BrandMark({ compact = false }) {
 
 function Composer({ onSend, onAttachment }) {
   const [draft, setDraft] = useState('')
+  const [keyboardPosition, setKeyboardPosition] = useState(null)
+  const composerRef = useRef(null)
+  const composerSlotRef = useRef(null)
+  const textareaRef = useRef(null)
+  const focusedRef = useRef(false)
+  const blurPendingRef = useRef(false)
+  const focusViewportHeightRef = useRef(0)
+  const schedulePositionRef = useRef(() => {})
+
+  useEffect(() => {
+    let frame = 0
+    const updatePosition = () => {
+      if (!focusedRef.current) return
+      if (frame) window.cancelAnimationFrame(frame)
+      frame = window.requestAnimationFrame(() => {
+        const viewport = window.visualViewport
+        const viewportHeight = viewport?.height ?? window.innerHeight
+        const baselineHeight = focusViewportHeightRef.current
+        if (!baselineHeight || viewportHeight >= baselineHeight - KEYBOARD_VIEWPORT_THRESHOLD) {
+          setKeyboardPosition(null)
+          if (blurPendingRef.current) {
+            focusedRef.current = false
+            blurPendingRef.current = false
+          }
+          return
+        }
+
+        const composer = composerRef.current
+        if (!composer) return
+        const slotWidth = composerSlotRef.current?.getBoundingClientRect().width
+        const composerHeight = composer.getBoundingClientRect().height
+        const viewportTop = viewport?.offsetTop ?? 0
+        const viewportLeft = viewport?.offsetLeft ?? 0
+        const viewportWidth = viewport?.width ?? window.innerWidth
+        const viewportBottom = viewportTop + viewportHeight
+        const width = Math.min(slotWidth || composer.getBoundingClientRect().width, 590)
+        const nextPosition = {
+          top: Math.max(viewportTop + 8, viewportBottom - composerHeight - 12),
+          left: viewportLeft + viewportWidth / 2,
+          width,
+          height: composerHeight,
+        }
+        setKeyboardPosition((current) => (
+          current
+          && current.top === nextPosition.top
+          && current.left === nextPosition.left
+          && current.width === nextPosition.width
+          && current.height === nextPosition.height
+            ? current
+            : nextPosition
+        ))
+      })
+    }
+
+    schedulePositionRef.current = updatePosition
+    const viewport = window.visualViewport
+    viewport?.addEventListener('resize', updatePosition)
+    viewport?.addEventListener('scroll', updatePosition)
+    window.addEventListener('resize', updatePosition)
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame)
+      viewport?.removeEventListener('resize', updatePosition)
+      viewport?.removeEventListener('scroll', updatePosition)
+      window.removeEventListener('resize', updatePosition)
+    }
+  }, [])
 
   function submit(event) {
     event.preventDefault()
@@ -69,47 +138,84 @@ function Composer({ onSend, onAttachment }) {
     if (!text) return
     onSend(text)
     setDraft('')
+    if (textareaRef.current) textareaRef.current.style.height = 'auto'
+    schedulePositionRef.current()
   }
 
   return (
-    <form className="landing-composer" onSubmit={submit}>
-      <button
-        className="landing-composer-icon"
-        type="button"
-        aria-label="Add attachment — coming soon"
-        onClick={onAttachment}
+    <div
+      className="landing-composer-slot"
+      ref={composerSlotRef}
+      style={keyboardPosition ? { height: keyboardPosition.height } : undefined}
+    >
+      <form
+        ref={composerRef}
+        className={`landing-composer ${keyboardPosition ? 'keyboard-visible' : ''}`}
+        style={keyboardPosition ? {
+          top: keyboardPosition.top,
+          left: keyboardPosition.left,
+          width: keyboardPosition.width,
+        } : undefined}
+        onSubmit={submit}
       >
-        <Plus size={20} />
-      </button>
-      <textarea
-        value={draft}
-        onChange={(event) => {
-          setDraft(event.target.value)
-          event.target.style.height = 'auto'
-          event.target.style.height = `${Math.min(event.target.scrollHeight, 144)}px`
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.shiftKey) {
-            event.preventDefault()
-            submit(event)
-          }
-        }}
-        placeholder="Ask Siva anything..."
-        aria-label="Message Siva-AI"
-        rows={1}
-      />
-      <button
-        className="landing-composer-icon landing-composer-mic"
-        type="button"
-        aria-label="Voice input coming soon"
-        disabled
-      >
-        <Mic size={19} />
-      </button>
-      <button className="landing-composer-send" type="submit" disabled={!draft.trim()} aria-label="Send message">
-        <ArrowUp size={21} />
-      </button>
-    </form>
+        <button
+          className="landing-composer-icon"
+          type="button"
+          aria-label="Add attachment — coming soon"
+          onClick={onAttachment}
+        >
+          <Plus size={20} />
+        </button>
+        <textarea
+          ref={textareaRef}
+          value={draft}
+          onFocus={() => {
+            focusedRef.current = true
+            blurPendingRef.current = false
+            focusViewportHeightRef.current = window.visualViewport?.height ?? window.innerHeight
+            schedulePositionRef.current()
+          }}
+          onBlur={() => {
+            window.setTimeout(() => {
+              if (document.activeElement === textareaRef.current) return
+              blurPendingRef.current = true
+              const viewportHeight = window.visualViewport?.height ?? window.innerHeight
+              if (viewportHeight >= focusViewportHeightRef.current - KEYBOARD_VIEWPORT_THRESHOLD) {
+                focusedRef.current = false
+                blurPendingRef.current = false
+                setKeyboardPosition(null)
+              }
+            }, 0)
+          }}
+          onChange={(event) => {
+            setDraft(event.target.value)
+            event.target.style.height = 'auto'
+            event.target.style.height = `${Math.min(event.target.scrollHeight, 144)}px`
+            schedulePositionRef.current()
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey) {
+              event.preventDefault()
+              submit(event)
+            }
+          }}
+          placeholder="Ask Siva anything..."
+          aria-label="Message Siva-AI"
+          rows={1}
+        />
+        <button
+          className="landing-composer-icon landing-composer-mic"
+          type="button"
+          aria-label="Voice input coming soon"
+          disabled
+        >
+          <Mic size={19} />
+        </button>
+        <button className="landing-composer-send" type="submit" disabled={!draft.trim()} aria-label="Send message">
+          <ArrowUp size={21} />
+        </button>
+      </form>
+    </div>
   )
 }
 
@@ -123,8 +229,89 @@ function SectionHeading({ eyebrow, title, detail, align = 'left' }) {
   )
 }
 
-function LandingNavbar({ onStart }) {
+function LandingAccountControl({
+  isSignedIn,
+  user,
+  accountDisplayName,
+  accountMenuOpen,
+  onToggleAccountMenu,
+  onCloseAccountMenu,
+  onOpenAccount,
+  onOpenSavedMemory,
+  onOpenSettings,
+  onSignOut,
+  onRecentChats,
+}) {
+  return (
+    <div className="landing-account-control">
+      <button
+        type="button"
+        className={`landing-account-trigger ${accountMenuOpen ? 'active' : ''}`}
+        onClick={onToggleAccountMenu}
+        aria-label="Open account menu"
+        aria-haspopup="menu"
+        aria-expanded={accountMenuOpen}
+      >
+        {isSignedIn && user?.imageUrl ? (
+          <img className="account-avatar account-avatar-image" src={user.imageUrl} alt="" />
+        ) : (
+          <span className="account-avatar">{accountDisplayName?.charAt(0)?.toUpperCase() || <UserRound size={17} />}</span>
+        )}
+        <span className="landing-account-name">{accountDisplayName || 'Your account'}</span>
+        {accountMenuOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+      </button>
+      {accountMenuOpen && (
+        <AccountMenu
+          isLoaded
+          isSignedIn
+          user={user}
+          accountDisplayName={accountDisplayName}
+          onOpenAccount={onOpenAccount}
+          onOpenSavedMemory={onOpenSavedMemory}
+          onOpenSettings={onOpenSettings}
+          onSignOut={onSignOut}
+          onClose={onCloseAccountMenu}
+          onRecentChats={onRecentChats}
+          className="landing-account-popover"
+          landingLabels
+        />
+      )}
+    </div>
+  )
+}
+
+function LandingNavbar({
+  onStart,
+  isLoaded,
+  isSignedIn,
+  user,
+  accountDisplayName,
+  accountMenuOpen,
+  onToggleAccountMenu,
+  onCloseAccountMenu,
+  onOpenAccount,
+  onOpenSavedMemory,
+  onOpenSettings,
+  onSignOut,
+  onRecentChats,
+}) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const signedIn = isLoaded && isSignedIn
+  const accountControl = (
+    <LandingAccountControl
+      isSignedIn={signedIn}
+      user={user}
+      accountDisplayName={accountDisplayName}
+      accountMenuOpen={accountMenuOpen}
+      onToggleAccountMenu={onToggleAccountMenu}
+      onCloseAccountMenu={onCloseAccountMenu}
+      onOpenAccount={onOpenAccount}
+      onOpenSavedMemory={onOpenSavedMemory}
+      onOpenSettings={onOpenSettings}
+      onSignOut={onSignOut}
+      onRecentChats={onRecentChats}
+    />
+  )
   return (
     <header className="landing-nav-wrap">
       <nav className="landing-nav" aria-label="Main navigation">
@@ -135,14 +322,14 @@ function LandingNavbar({ onStart }) {
           <a href="#interview" onClick={() => setMenuOpen(false)}>Interview Mode</a>
           <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
           <div className="landing-mobile-actions">
-            <a className="landing-nav-login" href="/sign-in">Log in</a>
+            {signedIn ? accountControl : <a className="landing-nav-login" href="/sign-in">Log in</a>}
             <button className="landing-button primary" type="button" onClick={() => { setMenuOpen(false); onStart('chat') }}>
               Get started <ArrowRight size={16} />
             </button>
           </div>
         </div>
         <div className="landing-nav-actions">
-          <a className="landing-nav-login" href="/sign-in">Log in</a>
+          {signedIn ? accountControl : <a className="landing-nav-login" href="/sign-in">Log in</a>}
           <button className="landing-button primary" type="button" onClick={() => onStart('chat')}>
             Get started <ArrowRight size={16} />
           </button>
@@ -488,12 +675,42 @@ function LandingFooter() {
   )
 }
 
-export default function LandingPage({ onStart, onSend, onAttachment }) {
+export default function LandingPage({
+  onStart,
+  onSend,
+  onAttachment,
+  isLoaded,
+  isSignedIn,
+  user,
+  accountDisplayName,
+  accountMenuOpen,
+  onToggleAccountMenu,
+  onCloseAccountMenu,
+  onOpenAccount,
+  onOpenSavedMemory,
+  onOpenSettings,
+  onSignOut,
+  onRecentChats,
+}) {
   return (
     <div className="siva-landing" id="home">
       <div className="landing-ambient landing-ambient-one" aria-hidden="true" />
       <div className="landing-ambient landing-ambient-two" aria-hidden="true" />
-      <LandingNavbar onStart={onStart} />
+      <LandingNavbar
+        onStart={onStart}
+        isLoaded={isLoaded}
+        isSignedIn={isSignedIn}
+        user={user}
+        accountDisplayName={accountDisplayName}
+        accountMenuOpen={accountMenuOpen}
+        onToggleAccountMenu={onToggleAccountMenu}
+        onCloseAccountMenu={onCloseAccountMenu}
+        onOpenAccount={onOpenAccount}
+        onOpenSavedMemory={onOpenSavedMemory}
+        onOpenSettings={onOpenSettings}
+        onSignOut={onSignOut}
+        onRecentChats={onRecentChats}
+      />
       <main>
         <HeroSection onSend={onSend} onAttachment={onAttachment} />
         <HighlightsSection />

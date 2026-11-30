@@ -20,9 +20,6 @@ import {
   Code2,
   Home,
   UserRound,
-  LogIn,
-  LogOut,
-  LockKeyhole,
   Settings,
   ChevronUp,
   ChevronDown,
@@ -39,6 +36,7 @@ import {
 import './App.css'
 import './AccountMenu.css'
 import LandingPage from './LandingPage.jsx'
+import AccountMenu from './AccountMenu.jsx'
 
 
 function TrishulMark({ size = 23 }) {
@@ -338,7 +336,7 @@ function WorkspaceApp({ pathname, navigate }) {
   // Close the small menus when the user clicks elsewhere.
   useEffect(() => {
     function closePopovers(event) {
-      if (!event.target.closest('.sidebar-bottom')) {
+      if (!event.target.closest('.sidebar-bottom, .landing-account-control')) {
         setSocialOpen(false)
         closeAccountMenu()
       }
@@ -1127,6 +1125,29 @@ function WorkspaceApp({ pathname, navigate }) {
     return (
       <LandingPage
         onStart={handleNewChat}
+        isLoaded={isLoaded}
+        isSignedIn={isSignedIn}
+        user={user}
+        accountDisplayName={accountDisplayName}
+        accountMenuOpen={accountOpen}
+        onToggleAccountMenu={() => {
+          if (accountOpen) closeAccountMenu()
+          else setAccountOpen(true)
+        }}
+        onCloseAccountMenu={closeAccountMenu}
+        onOpenAccount={openAccountProfile}
+        onOpenSavedMemory={() => {
+          setShowLanding(false)
+          navigate(getActiveWorkspacePath())
+          openSavedMemories()
+        }}
+        onOpenSettings={openSettings}
+        onSignOut={handleSignOut}
+        onRecentChats={() => {
+          closeAccountMenu()
+          setShowLanding(false)
+          navigate(getActiveWorkspacePath())
+        }}
         onSend={(text) => {
           handleNewChat('chat')
           sendMessage(text, 'chat')
@@ -1382,63 +1403,18 @@ function WorkspaceApp({ pathname, navigate }) {
           </button>
 
           {accountOpen && (
-            <div className="nav-popover account-popover" ref={accountPopoverRef}>
-              <div className="account-popup-header">
-                {isSignedIn && user?.imageUrl ? (
-                  <img className="account-avatar large account-avatar-image" src={user.imageUrl} alt="" />
-                ) : (
-                  <span className="account-avatar large">{isSignedIn ? (accountDisplayName?.charAt(0)?.toUpperCase() || 'S') : <UserRound size={20} />}</span>
-                )}
-                <div className="account-popup-identity">
-                  <strong>{!isLoaded ? 'Loading account…' : isSignedIn ? accountDisplayName : 'You’re using Siva AI'}</strong>
-                  <small>{isSignedIn ? (user?.primaryEmailAddress?.emailAddress || 'Signed in with Clerk') : 'Sign in to sync your chats'}</small>
-                </div>
-              </div>
-
-              {!isLoaded ? (
-                <div className="account-menu-status">Checking your session…</div>
-              ) : isSignedIn ? (
-                <>
-                  <button type="button" onClick={openAccountProfile}>
-                    <UserRound size={16} /> Manage account
-                  </button>
-                  <button type="button" onClick={openSavedMemories}>
-                    <Brain size={16} /> Saved memory
-                  </button>
-                  <button type="button" onClick={openSettings}>
-                    <Settings size={16} /> Settings
-                  </button>
-                  <button
-                    type="button"
-                    className="account-signout-option"
-                    onClick={handleSignOut}
-                  >
-                    <LogOut size={16} /> Sign out
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button type="button" className="account-feature-locked" disabled>
-                    <UserRound size={16} /> Manage account <LockKeyhole size={14} />
-                  </button>
-                  <button type="button" className="account-feature-locked" disabled>
-                    <Brain size={16} /> Saved memory <LockKeyhole size={14} />
-                  </button>
-                  <button type="button" className="account-feature-locked" disabled>
-                    <Settings size={16} /> Settings <LockKeyhole size={14} />
-                  </button>
-                  <div className="account-guest-auth-actions">
-                    <a href="/sign-in" className="account-auth-option" onClick={() => setAccountOpen(false)}>
-                      <LogIn size={16} /> Sign in
-                    </a>
-                    <a href="/sign-up" className="account-auth-option secondary" onClick={() => setAccountOpen(false)}>
-                      <UserRound size={16} /> Create account
-                    </a>
-                  </div>
-                </>
-              )}
-
-            </div>
+            <AccountMenu
+              isLoaded={isLoaded}
+              isSignedIn={isSignedIn}
+              user={user}
+              accountDisplayName={accountDisplayName}
+              onOpenAccount={openAccountProfile}
+              onOpenSavedMemory={openSavedMemories}
+              onOpenSettings={openSettings}
+              onSignOut={handleSignOut}
+              onClose={() => setAccountOpen(false)}
+              popoverRef={accountPopoverRef}
+            />
           )}
         </div>
       </aside>
