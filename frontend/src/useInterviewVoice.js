@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 const SPEECH_END_GRACE_MS = 900
+const SIVA_TTS_SETTLE_MS = 800
 const MAX_RECOGNITION_RESTARTS = 5
 const BARGE_IN_RMS_THRESHOLD = 0.025
 const BARGE_IN_CONFIRMATION_MS = 140
@@ -86,22 +87,6 @@ function isExpectedRecognitionError(error) {
   return error?.name === 'InvalidStateError'
 }
 
-function speechLooksLikeCandidateSpeech(transcript, spokenWords) {
-  const words = normalizeWords(transcript)
-
-  if (!words.length) return false
-  if (!spokenWords || spokenWords.size === 0) return true
-
-  const candidateWords = words.filter(
-    (word) => !spokenWords.has(word)
-  )
-
-  return (
-    candidateWords.length >=
-    Math.max(1, Math.ceil(words.length * 0.5))
-  )
-}
-
 export default function useInterviewVoice({
   messages,
   isStreaming,
@@ -130,6 +115,7 @@ export default function useInterviewVoice({
 
   const restartTimerRef = useRef(null)
   const speechEndTimerRef = useRef(null)
+  const ttsSettleTimerRef = useRef(null)
 
   const microphoneEnabledRef = useRef(false)
   const speakerEnabledRef = useRef(true)
@@ -160,7 +146,6 @@ export default function useInterviewVoice({
   const onSendMessageRef = useRef(onSendMessage)
   const startRecognitionRef = useRef(() => {})
   const speakResponseRef = useRef(() => {})
-  const spokenWordsRef = useRef(new Set())
 
   function setMicrophoneState(enabled) {
     microphoneEnabledRef.current = enabled
@@ -170,9 +155,11 @@ export default function useInterviewVoice({
   function clearSpeechTimers() {
     window.clearTimeout(restartTimerRef.current)
     window.clearTimeout(speechEndTimerRef.current)
+    window.clearTimeout(ttsSettleTimerRef.current)
 
     restartTimerRef.current = null
     speechEndTimerRef.current = null
+    ttsSettleTimerRef.current = null
   }
 
   function stopBargeInMonitor() {
@@ -381,9 +368,10 @@ export default function useInterviewVoice({
   }
 
   function cancelSpeech() {
+    window.clearTimeout(ttsSettleTimerRef.current)
+    ttsSettleTimerRef.current = null
     currentUtteranceRef.current = null
     sivaSpeakingRef.current = false
-    spokenWordsRef.current.clear()
 
     stopBargeInMonitor()
 
@@ -512,6 +500,7 @@ export default function useInterviewVoice({
       !isCurrentSession(generation) ||
       !shouldListenRef.current ||
       !microphoneEnabledRef.current ||
+      sivaSpeakingRef.current ||
       processingRef.current ||
       recognitionRef.current ||
       restartTimerRef.current
@@ -545,10 +534,49 @@ export default function useInterviewVoice({
     restartTimerRef.current = window.setTimeout(() => {
       restartTimerRef.current = null
 
-      if (isCurrentSession(generation)) {
+      if (isCurrentSession(generation) && !sivaSpeakingRef.current) {
         startRecognitionRef.current()
       }
     }, delay)
+  }
+
+  function startListeningAfterTtsSettles() {
+    window.clearTimeout(ttsSettleTimerRef.current)
+    ttsSettleTimerRef.current = null
+
+    if (
+      !microphoneEnabledRef.current ||
+      !shouldListenRef.current ||
+      !sessionActiveRef.current ||
+      endedRef.current ||
+      processingRef.current ||
+      sivaSpeakingRef.current
+    ) {
+      return
+    }
+
+    ttsSettleTimerRef.current = window.setTimeout(() => {
+      ttsSettleTimerRef.current = null
+
+      if (
+        !microphoneEnabledRef.current ||
+        !shouldListenRef.current ||
+        !sessionActiveRef.current ||
+        endedRef.current ||
+        processingRef.current ||
+        sivaSpeakingRef.current
+      ) {
+        return
+      }
+
+      finalTranscriptRef.current = ''
+      interimTranscriptRef.current = ''
+      candidateSpeakingRef.current = false
+      speechEndedRef.current = false
+      setPartialTranscript('')
+      setVoiceState('listening')
+      startRecognitionRef.current()
+    }, SIVA_TTS_SETTLE_MS)
   }
 
   function startRecognition() {
@@ -559,6 +587,7 @@ export default function useInterviewVoice({
       !mountedRef.current ||
       !sessionActiveRef.current ||
       endedRef.current ||
+      sivaSpeakingRef.current ||
       !shouldListenRef.current ||
       !microphoneEnabledRef.current ||
       processingRef.current ||
@@ -630,66 +659,9 @@ export default function useInterviewVoice({
     recognition.onresult = (event) => {
       if (
         !isCurrentSession(generation) ||
-        recognitionRef.current !== recognition
+        recognitionRef.current !== recognition ||
+        sivaSpeakingRef.current
       ) {
-        return
-      }
-
-      /*
-       * Keep SpeechRecognition alive while Siva is speaking.
-       * Chrome can then hear the candidate during TTS instead of
-       * waiting for Siva to finish.
-       *
-       * SpeechRecognition can also hear Siva's own TTS through the
-       * device microphone. We compare the recognition result with
-       * the words currently being spoken by Siva and only interrupt
-       * when a meaningful amount of different speech is detected.
-       */
-      if (sivaSpeakingRef.current) {
-        let spokenCandidate = ''
-
-        for (
-          let index = event.resultIndex;
-          index < event.results.length;
-          index += 1
-        ) {
-          const transcript =
-            event.results[index]?.[0]?.transcript?.trim() ?? ''
-
-          if (transcript) {
-            spokenCandidate += `${transcript} `
-          }
-        }
-
-        spokenCandidate = spokenCandidate.trim()
-
-        if (
-          spokenCandidate &&
-          speechLooksLikeCandidateSpeech(
-            spokenCandidate,
-            spokenWordsRef.current
-          )
-        ) {
-          /*
-           * Do not submit the interruption as an answer yet.
-           * First stop TTS, then let the same recognition instance
-           * continue collecting the candidate's complete answer.
-           */
-          interruptSpeech()
-
-          const existingInterim =
-            interimTranscriptRef.current.trim()
-
-          if (spokenCandidate) {
-            interimTranscriptRef.current =
-              `${existingInterim} ${spokenCandidate}`.trim()
-
-            setPartialTranscript(
-              `${finalTranscriptRef.current} ${interimTranscriptRef.current}`.trim()
-            )
-          }
-        }
-
         return
       }
 
@@ -863,10 +835,7 @@ export default function useInterviewVoice({
         return
       }
 
-      if (sivaSpeakingRef.current) {
-        scheduleRecognitionRestart(generation)
-        return
-      }
+      if (sivaSpeakingRef.current) return
 
       if (
         finalTranscriptRef.current.trim() &&
@@ -955,24 +924,15 @@ export default function useInterviewVoice({
 
     sivaSpeakingRef.current = true
 
-    spokenWordsRef.current = new Set(
-      normalizeWords(cleanText)
-    )
-
     if (
       microphoneEnabledRef.current &&
       sessionActiveRef.current
     ) {
       shouldListenRef.current = true
-
-      /*
-       * Do NOT abort SpeechRecognition here.
-       * Keeping it alive is what enables barge-in while Siva speaks.
-       */
-      if (!recognitionRef.current) {
-        startRecognitionRef.current()
-      }
     }
+    window.clearTimeout(restartTimerRef.current)
+    restartTimerRef.current = null
+    discardRecognition()
 
     const language = getSpeechLanguage(cleanText)
 
@@ -1031,8 +991,8 @@ export default function useInterviewVoice({
         microphoneEnabledRef.current &&
         shouldListenRef.current
       ) {
-        setVoiceState('listening')
-        startRecognitionRef.current()
+        setVoiceState('speaking')
+        startListeningAfterTtsSettles()
       } else {
         setVoiceState('idle')
       }
@@ -1117,7 +1077,6 @@ export default function useInterviewVoice({
 
     finalTranscriptRef.current = ''
     interimTranscriptRef.current = ''
-    spokenWordsRef.current.clear()
 
     restartAttemptsRef.current = 0
 
