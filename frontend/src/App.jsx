@@ -18,6 +18,7 @@ import {
   ArrowUp,
   Square,
   Code2,
+  Home,
   UserRound,
   LogIn,
   LogOut,
@@ -28,17 +29,16 @@ import {
   ExternalLink,
   Check,
   Copy,
-  Sun,
-  Moon,
-  Monitor,
   Pencil,
   Pin,
   Trash2,
   MoreHorizontal,
   RotateCcw,
+  Mic,
 } from 'lucide-react'
 import './App.css'
 import './AccountMenu.css'
+import LandingPage from './LandingPage.jsx'
 
 
 function TrishulMark({ size = 23 }) {
@@ -55,6 +55,7 @@ function TrishulMark({ size = 23 }) {
 
 const API_BASE = `${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/api`
 const API_URL = `${API_BASE}/chat/stream`
+const SIDEBAR_STORAGE_KEY = 'siva-ai-nav-expanded-v2'
 
 
 async function historyRequest(path, options = {}, getToken = null) {
@@ -74,34 +75,30 @@ async function historyRequest(path, options = {}, getToken = null) {
   if (response.status === 204) return null
   return response.json()
 }
-const SIDEBAR_STORAGE_KEY = 'siva-ai-nav-expanded'
-const THEME_STORAGE_KEY = 'siva-ai-theme'
-const APP_STATE_STORAGE_KEY = 'siva-ai-workspace-state-v1'
-const WORKSPACE_OWNER_STORAGE_KEY = 'siva-ai-workspace-owner-v1'
-
-const createChat = (mode = 'chat') => ({
-  id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-  title: 'New chat',
-  mode: ['beu', 'interview'].includes(mode) ? mode : 'chat',
-  messages: [],
-  updatedAt: Date.now(),
-})
-
-const NAV_ITEMS = [
-  { label: 'BEU Mode', Icon: GraduationCap },
-  { label: 'Interview Mode', Icon: BriefcaseBusiness },
-  { label: 'Files', Icon: Folder },
-  { label: 'Teams', Icon: Users },
-]
 
 function getSavedSidebarState() {
   try {
-    const saved = window.localStorage.getItem(SIDEBAR_STORAGE_KEY)
-    return saved === null ? true : saved === 'true'
+    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true'
   } catch {
-    return true
+    return false
   }
 }
+const APP_STATE_STORAGE_KEY = 'siva-ai-workspace-state-v1'
+const WORKSPACE_OWNER_STORAGE_KEY = 'siva-ai-workspace-owner-v1'
+
+const createChat = (mode = 'chat', { temporary = false } = {}) => ({
+  id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  title: 'New chat',
+  mode: mode === 'interview' ? 'interview' : 'chat',
+  messages: [],
+  updatedAt: Date.now(),
+  temporary,
+})
+
+const NAV_ITEMS = [
+  { label: 'Home', Icon: Home },
+  { label: 'Interview Mode', Icon: BriefcaseBusiness },
+]
 
 function loadSavedAppState() {
   try {
@@ -110,10 +107,10 @@ function loadSavedAppState() {
     const parsed = JSON.parse(raw)
     if (!parsed || !Array.isArray(parsed.chats)) return null
     const chats = parsed.chats
-      .filter((chat) => chat && typeof chat.id === 'string')
+      .filter((chat) => chat && typeof chat.id === 'string' && !chat.temporary)
       .map((chat) => ({
         ...chat,
-        mode: ['beu', 'interview'].includes(chat.mode) ? chat.mode : 'chat',
+        mode: chat.mode === 'interview' ? 'interview' : 'chat',
         messages: Array.isArray(chat.messages) ? chat.messages : [],
         title: typeof chat.title === 'string' ? chat.title : 'New chat',
         updatedAt: Number(chat.updatedAt) || Date.now(),
@@ -123,19 +120,15 @@ function loadSavedAppState() {
       ? parsed.activeChatId
       : chats[0].id
     const activeChat = chats.find((chat) => chat.id === activeChatId) || chats[0]
-    const validViews = ['chat', 'beu', 'interview', 'files', 'teams']
+    const validViews = ['chat', 'interview']
     const savedView = validViews.includes(parsed.activeView)
       ? parsed.activeView
       : activeChat.mode
-    const savedMode = ['chat', 'beu', 'interview'].includes(parsed.selectedMode)
-      ? parsed.selectedMode
-      : (['chat', 'beu', 'interview'].includes(savedView) ? savedView : activeChat.mode)
     const scrollTop = Number(parsed.scrollTop)
     return {
       chats,
       activeChatId,
       activeView: savedView,
-      selectedMode: savedMode,
       scrollTop: Number.isFinite(scrollTop) && scrollTop >= 0 ? scrollTop : 0,
     }
   } catch {
@@ -147,7 +140,6 @@ function WorkspaceApp() {
   const { isLoaded, isSignedIn, getToken } = useAuth()
   const { signOut, openUserProfile } = useClerk()
   const { user } = useUser()
-  const workspaceOwnerKey = isSignedIn && user?.id ? `user:${user.id}` : 'guest'
   const authenticatedHistoryRequest = useCallback(
     (path, options = {}) => historyRequest(path, options, isSignedIn ? getToken : null),
     [getToken, isSignedIn],
@@ -164,22 +156,15 @@ function WorkspaceApp() {
   const [message, setMessage] = useState('')
   const [editingMessage, setEditingMessage] = useState(null)
   const [isStreaming, setIsStreaming] = useState(false)
+  const [activeMessageAction, setActiveMessageAction] = useState(null)
+  const [isActiveChatMenuOpen, setIsActiveChatMenuOpen] = useState(false)
+  const [showScrollLatest, setShowScrollLatest] = useState(false)
   const [isNavExpanded, setIsNavExpanded] = useState(getSavedSidebarState)
+  const [isSidebarHovered, setIsSidebarHovered] = useState(false)
+  const sidebarExpanded = isNavExpanded || isSidebarHovered
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [pullDistance, setPullDistance] = useState(0)
   const touchGestureRef = useRef(null)
-  const [theme, setTheme] = useState(() => {
-    try {
-      const saved = window.localStorage.getItem(THEME_STORAGE_KEY)
-      return ['light', 'dark', 'system'].includes(saved) ? saved : 'system'
-    } catch {
-      return 'system'
-    }
-  })
-  const [systemPrefersDark, setSystemPrefersDark] = useState(() => {
-    try { return window.matchMedia('(prefers-color-scheme: dark)').matches } catch { return false }
-  })
-  const effectiveTheme = theme === 'system' ? (systemPrefersDark ? 'dark' : 'light') : theme
   const [searchQuery, setSearchQuery] = useState('')
   const [socialOpen, setSocialOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
@@ -190,10 +175,8 @@ function WorkspaceApp() {
   const [savedMemories, setSavedMemories] = useState([])
   const [memoriesLoading, setMemoriesLoading] = useState(false)
   const [toast, setToast] = useState('')
-  const [sidebarTooltip, setSidebarTooltip] = useState(null)
   const [activeView, setActiveView] = useState(() => initialPageWasWelcome ? 'chat' : (initialAppState?.activeView ?? 'chat'))
-  const [modelMenuOpen, setModelMenuOpen] = useState(false)
-  const [selectedMode, setSelectedMode] = useState(() => initialPageWasWelcome ? 'chat' : (initialAppState?.selectedMode ?? 'chat'))
+  const [showLanding, setShowLanding] = useState(true)
   const [renameOpen, setRenameOpen] = useState(false)
   const [renameDraft, setRenameDraft] = useState('')
   const [renameChatId, setRenameChatId] = useState(null)
@@ -216,7 +199,6 @@ function WorkspaceApp() {
   const sidebarRef = useRef(null)
   const socialPopoverRef = useRef(null)
   const accountPopoverRef = useRef(null)
-  const modelPickerRef = useRef(null)
   const scrollTopRef = useRef(initialAppState?.scrollTop ?? 0)
   const hasRestoredScrollRef = useRef(false)
 
@@ -230,6 +212,7 @@ function WorkspaceApp() {
     return full || user?.fullName?.trim() || user?.username?.trim() || (typeof metadataName === 'string' ? metadataName.trim() : '') || emailPrefix || 'Siva AI User'
   })()
   const messages = activeChat?.messages ?? []
+  const lastUserMessageIndex = messages.map((item) => item.sender).lastIndexOf('user')
 
   useEffect(() => {
     function closeMenusOnOutsideClick(event) {
@@ -240,8 +223,11 @@ function WorkspaceApp() {
       if (!event.target.closest?.('.chat-history-wrap')) {
         setOpenChatMenuId(null)
       }
-      if (modelPickerRef.current && !modelPickerRef.current.contains(event.target)) {
-        setModelMenuOpen(false)
+      if (!event.target.closest?.('.active-chat-actions-wrap')) {
+        setIsActiveChatMenuOpen(false)
+      }
+      if (!event.target.closest?.('.message-row')) {
+        setActiveMessageAction(null)
       }
     }
     document.addEventListener('pointerdown', closeMenusOnOutsideClick)
@@ -257,6 +243,14 @@ function WorkspaceApp() {
       activeChatIdRef.current = activeChat.id
     }
   }, [activeChat, activeChatId])
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(isNavExpanded))
+    } catch {
+      // Keep the UI usable if localStorage is unavailable.
+    }
+  }, [isNavExpanded])
 
   // Close the small menus when the user clicks elsewhere.
   useEffect(() => {
@@ -292,7 +286,6 @@ function WorkspaceApp() {
         setActiveChatId(freshChat.id)
         activeChatIdRef.current = freshChat.id
         setActiveView('chat')
-        setSelectedMode('chat')
         try {
           window.sessionStorage.setItem(WORKSPACE_OWNER_STORAGE_KEY, 'guest')
         } catch { /* guest chat remains usable in memory */ }
@@ -302,7 +295,6 @@ function WorkspaceApp() {
         setActiveChatId(freshChat.id)
         activeChatIdRef.current = freshChat.id
         setActiveView('chat')
-        setSelectedMode('chat')
       }
       return () => { cancelled = true }
     }
@@ -319,7 +311,6 @@ function WorkspaceApp() {
         setActiveChatId(freshChat.id)
         activeChatIdRef.current = freshChat.id
         setActiveView('chat')
-        setSelectedMode('chat')
       }
       window.sessionStorage.setItem(WORKSPACE_OWNER_STORAGE_KEY, accountOwner)
     } catch { /* account history will still load from the server */ }
@@ -337,7 +328,7 @@ function WorkspaceApp() {
             return {
               ...chat,
               messages: Array.isArray(messageResult?.messages) ? messageResult.messages : [],
-              mode: ['beu', 'interview'].includes(chat.mode) ? chat.mode : 'chat',
+              mode: chat.mode === 'interview' ? 'interview' : 'chat',
               updatedAt: Number(chat.updatedAt) || Date.now(),
               title: chat.title || 'New chat',
               pinned: Boolean(chat.pinned),
@@ -357,7 +348,6 @@ function WorkspaceApp() {
         setMessage('')
         setEditingMessage(null)
         setActiveView('chat')
-        setSelectedMode('chat')
         scrollTopRef.current = 0
         hasRestoredScrollRef.current = true
       } catch (error) {
@@ -370,31 +360,24 @@ function WorkspaceApp() {
   }, [isLoaded, isSignedIn, user?.id, authenticatedHistoryRequest])
 
   useEffect(() => {
-    const media = window.matchMedia('(prefers-color-scheme: dark)')
-    const updateSystemTheme = () => setSystemPrefersDark(media.matches)
-    updateSystemTheme()
-    media.addEventListener?.('change', updateSystemTheme)
-    return () => media.removeEventListener?.('change', updateSystemTheme)
+    const viewport = window.visualViewport
+    if (!viewport) return undefined
+
+    const updateViewportSize = () => {
+      document.documentElement.style.setProperty('--app-visual-viewport-height', `${Math.round(viewport.height)}px`)
+      document.documentElement.style.setProperty('--app-visual-viewport-top', `${Math.round(viewport.offsetTop)}px`)
+    }
+
+    updateViewportSize()
+    viewport.addEventListener('resize', updateViewportSize)
+    viewport.addEventListener('scroll', updateViewportSize)
+    return () => {
+      viewport.removeEventListener('resize', updateViewportSize)
+      viewport.removeEventListener('scroll', updateViewportSize)
+      document.documentElement.style.removeProperty('--app-visual-viewport-height')
+      document.documentElement.style.removeProperty('--app-visual-viewport-top')
+    }
   }, [])
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = effectiveTheme
-    document.body.dataset.theme = effectiveTheme
-    document.documentElement.dataset.themePreference = theme
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme)
-    } catch {
-      // Theme still works for this session if storage is unavailable.
-    }
-  }, [theme, effectiveTheme])
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(isNavExpanded))
-    } catch {
-      // Keep the UI usable if localStorage is unavailable.
-    }
-  }, [isNavExpanded])
 
   useEffect(() => {
     // Do not open the mobile keyboard automatically on page load or refresh.
@@ -474,14 +457,14 @@ function WorkspaceApp() {
     const saveWorkspace = () => {
       if (!isLoaded) return
       try {
-        // sessionStorage is isolated per tab: refresh restores this tab, a new
-        // tab starts with a fresh welcome chat. Server history remains in MongoDB.
+        const savedChats = chats.filter((chat) => !chat.temporary)
+        const savedActiveChat = savedChats.find((chat) => chat.id === activeChatId) ?? savedChats[0]
+        const activeChatIsSaved = savedActiveChat?.id === activeChatId
         window.sessionStorage.setItem(APP_STATE_STORAGE_KEY, JSON.stringify({
-          chats,
-          activeChatId,
-          activeView,
-          selectedMode,
-          scrollTop: scrollTopRef.current,
+          chats: savedChats,
+          activeChatId: savedActiveChat?.id ?? null,
+          activeView: activeChatIsSaved ? activeView : (savedActiveChat?.mode ?? 'chat'),
+          scrollTop: activeChatIsSaved ? scrollTopRef.current : 0,
         }))
       } catch {
         // Keep the app usable if browser storage is unavailable or full.
@@ -490,7 +473,7 @@ function WorkspaceApp() {
     saveWorkspace()
     window.addEventListener('pagehide', saveWorkspace)
     return () => window.removeEventListener('pagehide', saveWorkspace)
-  }, [chats, activeChatId, activeView, selectedMode, isLoaded, isSignedIn])
+  }, [chats, activeChatId, activeView, isLoaded, isSignedIn])
 
   function handleMessagesScroll() {
     const container = messagesContainerRef.current
@@ -498,6 +481,7 @@ function WorkspaceApp() {
     scrollTopRef.current = container.scrollTop
     const distance = container.scrollHeight - container.scrollTop - container.clientHeight
     shouldAutoScrollRef.current = distance < 100
+    setShowScrollLatest(distance >= 100)
   }
 
   async function openSavedMemories() {
@@ -555,7 +539,7 @@ function WorkspaceApp() {
 
   function saveChatRename(event) {
     event?.preventDefault()
-    if (!isSignedIn || !renameChatId || !renameDraft.trim()) return
+    if (!renameChatId || !renameDraft.trim()) return
     setChats((previous) => previous.map((chat) =>
       chat.id === renameChatId
         ? { ...chat, title: renameDraft.trim(), updatedAt: Date.now() }
@@ -563,10 +547,12 @@ function WorkspaceApp() {
     ))
     setRenameOpen(false)
     setRenameChatId(null)
-    authenticatedHistoryRequest(`/chats/${encodeURIComponent(renameChatId)}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ title: renameDraft.trim() }),
-    }).catch((error) => console.error('Could not save chat title:', error))
+    if (isSignedIn) {
+      authenticatedHistoryRequest(`/chats/${encodeURIComponent(renameChatId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ title: renameDraft.trim() }),
+      }).catch((error) => console.error('Could not save chat title:', error))
+    }
   }
 
   function togglePinnedChat(chatId) {
@@ -585,10 +571,12 @@ function WorkspaceApp() {
   }
 
   function deleteChat(chatId) {
-    if (!isSignedIn) return
-    authenticatedHistoryRequest(`/chats/${encodeURIComponent(chatId)}`, {
-      method: 'DELETE',
-    }).catch((error) => console.error('Could not delete server chat:', error))
+    if (!chatId) return
+    if (isSignedIn) {
+      authenticatedHistoryRequest(`/chats/${encodeURIComponent(chatId)}`, {
+        method: 'DELETE',
+      }).catch((error) => console.error('Could not delete server chat:', error))
+    }
     const remaining = chats.filter((chat) => chat.id !== chatId)
     const nextChats = remaining.length ? remaining : [createChat()]
     setChats(nextChats)
@@ -598,7 +586,6 @@ function WorkspaceApp() {
       activeChatIdRef.current = nextChat.id
       setMessage('')
       setActiveView(nextChat.mode ?? 'chat')
-      setSelectedMode(nextChat.mode ?? 'chat')
       abortControllerRef.current?.abort()
       abortControllerRef.current = null
       requestInProgressRef.current = false
@@ -706,21 +693,13 @@ function WorkspaceApp() {
     if (shouldRefresh) window.location.reload()
   }
 
-  function handleModeChange(nextMode) {
-    // Change the mode on the current conversation; do not create a new chat.
+  function handleNewChat(nextView = 'chat', options = {}) {
+    const nextMode = nextView === 'interview' ? 'interview' : 'chat'
+    setShowLanding(false)
     setActiveView(nextMode)
-    setSelectedMode(nextMode)
-    if (activeChatId) {
-      setChats((previous) => previous.map((chat) =>
-        chat.id === activeChatId ? { ...chat, mode: nextMode, updatedAt: Date.now() } : chat,
-      ))
-    }
-  }
-
-  function handleNewChat(nextView = 'chat') {
-    setActiveView(nextView)
-    setSelectedMode(nextView)
     setRenameOpen(false)
+    setActiveMessageAction(null)
+    setIsActiveChatMenuOpen(false)
     abortControllerRef.current?.abort()
     abortControllerRef.current = null
     requestInProgressRef.current = false
@@ -728,21 +707,29 @@ function WorkspaceApp() {
     setMessage('')
     setEditingMessage(null)
 
-    const chat = createChat(nextView)
+    const chat = createChat(nextMode, options)
     setChats((previous) => [chat, ...previous])
     setActiveChatId(chat.id)
     activeChatIdRef.current = chat.id
     scrollTopRef.current = 0
     hasRestoredScrollRef.current = true
     shouldAutoScrollRef.current = true
+    setShowScrollLatest(false)
+  }
+
+  function toggleTemporaryChat() {
+    const currentChat = chatsRef.current.find((chat) => chat.id === activeChatIdRef.current)
+    handleNewChat('chat', { temporary: currentChat?.temporary !== true })
   }
 
   function handleSelectChat(chatId) {
     const selectedChat = chats.find((chat) => chat.id === chatId)
-    const nextMode = selectedChat?.mode ?? 'chat'
+    const nextMode = selectedChat?.mode === 'interview' ? 'interview' : 'chat'
+    setShowLanding(false)
     setActiveView(nextMode)
-    setSelectedMode(nextMode)
     setRenameOpen(false)
+    setActiveMessageAction(null)
+    setIsActiveChatMenuOpen(false)
     if (activeChatIdRef.current !== chatId) {
       abortControllerRef.current?.abort()
       abortControllerRef.current = null
@@ -757,24 +744,25 @@ function WorkspaceApp() {
     scrollTopRef.current = 0
     hasRestoredScrollRef.current = true
     shouldAutoScrollRef.current = true
+    setShowScrollLatest(false)
 
     window.requestAnimationFrame(() => {
       scrollToBottom('auto')
     })
   }
 
-  async function sendMessage(textOverride) {
+  async function sendMessage(textOverride, modeOverride) {
     const userMessage = (
       typeof textOverride === 'string' ? textOverride : message
     ).trim()
     const chatId = activeChatIdRef.current ?? activeChat?.id
 
     if (!userMessage || requestInProgressRef.current || !chatId) return
+    setActiveMessageAction(null)
 
-    // Guests keep conversation context only in this tab's sessionStorage-backed
-    // workspace. Send only the messages from the currently selected chat; the
-    // backend never persists guest messages or accepts this history for accounts.
-    const guestHistory = !isSignedIn
+    const selectedChat = chatsRef.current.find((chat) => chat.id === chatId)
+    const isTemporaryChat = selectedChat?.temporary === true
+    const guestHistory = !isSignedIn || isTemporaryChat
       ? (chatsRef.current.find((chat) => chat.id === chatId)?.messages ?? [])
         .filter((item) => (item.sender === 'user' || item.sender === 'ai') && typeof item.text === 'string' && item.text.trim())
         .slice(-20)
@@ -788,6 +776,7 @@ function WorkspaceApp() {
     setMessage('')
     setIsStreaming(true)
     shouldAutoScrollRef.current = true
+    setShowScrollLatest(false)
 
     if (textareaRef.current) textareaRef.current.style.height = '26px'
 
@@ -813,7 +802,7 @@ function WorkspaceApp() {
     )
 
     try {
-      const token = isSignedIn ? await getToken() : null
+      const token = isSignedIn && !isTemporaryChat ? await getToken() : null
       const response = await fetch(API_URL, {
         method: 'POST',
         headers: {
@@ -823,8 +812,8 @@ function WorkspaceApp() {
         body: JSON.stringify({
           message: userMessage,
           chat_id: chatId,
-          mode: chatsRef.current.find((chat) => chat.id === chatId)?.mode ?? 'chat',
-          ...(!isSignedIn ? { guest_history: guestHistory ?? [] } : {}),
+          mode: modeOverride ?? chatsRef.current.find((chat) => chat.id === chatId)?.mode ?? 'chat',
+          ...(!isSignedIn || isTemporaryChat ? { guest_history: guestHistory ?? [] } : {}),
         }),
         signal: controller.signal,
       })
@@ -940,19 +929,27 @@ function WorkspaceApp() {
   }
 
   const filteredChats = chats
+    .filter((chat) => !chat.temporary)
     .filter((chat) => chat.messages.length > 0)
     .filter((chat) => chat.title.toLowerCase().includes(searchQuery.toLowerCase()))
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt)
 
-  const showSidebarTooltip = (event, label) => {
-    if (isNavExpanded || !label) return
-    const rect = event.currentTarget.getBoundingClientRect()
-    setSidebarTooltip({ label, top: rect.top + rect.height / 2, left: rect.right + 10 })
+  if (showLanding) {
+    return (
+      <LandingPage
+        onStart={handleNewChat}
+        onSend={(text) => {
+          handleNewChat('chat')
+          sendMessage(text, 'chat')
+        }}
+        onAttachment={() => showComingSoon('Attachments')}
+      />
+    )
   }
 
   return (
     <div
-      className={`app ${isNavExpanded ? 'sidebar-open' : 'sidebar-closed'} ${mobileNavOpen ? 'mobile-nav-visible' : ''} ${socialOpen ? 'social-popover-open' : ''} ${accountOpen ? 'account-popover-open' : ''}`}
+      className={`app ${sidebarExpanded ? 'sidebar-open' : 'sidebar-closed'} ${mobileNavOpen ? 'mobile-nav-visible' : ''} ${socialOpen ? 'social-popover-open' : ''} ${accountOpen ? 'account-popover-open' : ''}`}
       onTouchStart={handleMobileTouchStart}
       onTouchMove={handleMobileTouchMove}
       onTouchEnd={handleMobileTouchEnd}
@@ -963,10 +960,18 @@ function WorkspaceApp() {
           <RotateCcw size={19} className={pullDistance >= 58 ? 'ready' : ''} />
         </div>
       )}
-      <aside className="app-sidebar glass" aria-label="Siva AI sidebar" ref={sidebarRef}>
+      <aside
+        className="app-sidebar glass"
+        aria-label="Siva AI sidebar"
+        ref={sidebarRef}
+        onMouseEnter={() => {
+          if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) setIsSidebarHovered(true)
+        }}
+        onMouseLeave={() => setIsSidebarHovered(false)}
+      >
         <button
           type="button"
-          className={`brand-header brand-toggle ${isNavExpanded ? 'expanded' : 'collapsed'}`}
+          className={`brand-header brand-toggle ${sidebarExpanded ? 'expanded' : 'collapsed'}`}
           onClick={() => {
             if (mobileNavOpen) {
               setMobileNavOpen(false)
@@ -976,14 +981,10 @@ function WorkspaceApp() {
             }
             toggleNav()
           }}
-          data-tooltip={mobileNavOpen ? 'Close navigation' : isNavExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
-          aria-label={isNavExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
-          onMouseEnter={(event) => showSidebarTooltip(event, isNavExpanded ? 'Collapse sidebar' : 'Expand sidebar')}
-          onMouseLeave={() => setSidebarTooltip(null)}
-          onFocus={(event) => showSidebarTooltip(event, isNavExpanded ? 'Collapse sidebar' : 'Expand sidebar')}
-          onBlur={() => setSidebarTooltip(null)}
+          aria-label={mobileNavOpen ? 'Close navigation' : sidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
+          aria-expanded={sidebarExpanded || mobileNavOpen}
         >
-          {(isNavExpanded || mobileNavOpen) ? (
+          {(sidebarExpanded || mobileNavOpen) ? (
             <>
               <span className="brand-logo" aria-label="Siva AI trishul logo">
                 <TrishulMark size={25} strokeWidth={2} />
@@ -1001,9 +1002,9 @@ function WorkspaceApp() {
 
         <div className="sidebar-scroll-area">
           <div className="sidebar-top">
-            <button type="button" className={`sidebar-new-chat ${activeView === 'chat' ? 'active' : ''}`} onClick={() => { handleNewChat('chat'); setMobileNavOpen(false) }} data-tooltip="New chat" onMouseEnter={(event) => showSidebarTooltip(event, 'New chat')} onMouseLeave={() => setSidebarTooltip(null)} onFocus={(event) => showSidebarTooltip(event, 'New chat')} onBlur={() => setSidebarTooltip(null)}>
+            <button type="button" className={`sidebar-new-chat ${activeView === 'chat' ? 'active' : ''}`} onClick={() => { handleNewChat('chat'); setMobileNavOpen(false) }}>
               <Plus size={18} />
-              {(isNavExpanded || mobileNavOpen) && <span>New chat</span>}
+              {(sidebarExpanded || mobileNavOpen) && <span>New chat</span>}
             </button>
 
             <div className="nav-menu" aria-label="Workspace">
@@ -1011,39 +1012,31 @@ function WorkspaceApp() {
                 <button
                   type="button"
                   key={label}
-                  className={`nav-rail-item ${(label === 'BEU Mode' && activeView === 'beu') ||
-                      (label === 'Interview Mode' && activeView === 'interview')
-                      ? 'active'
-                      : ''
-                    }`}
-                  data-tooltip={label}
+                  className={`nav-rail-item ${label === 'Interview Mode' && activeView === 'interview' ? 'active' : ''}`}
                   aria-label={label}
-                  onMouseEnter={(event) => showSidebarTooltip(event, label)}
-                  onMouseLeave={() => setSidebarTooltip(null)}
-                  onFocus={(event) => showSidebarTooltip(event, label)}
-                  onBlur={() => setSidebarTooltip(null)}
                   onClick={() => {
-                    if (label === 'BEU Mode' || label === 'Interview Mode') {
-                      // Every mode gets its own fresh chat; never continue the previous conversation.
-                      handleNewChat(label === 'BEU Mode' ? 'beu' : 'interview')
+                    if (label === 'Home') {
+                      setShowLanding(true)
                       setMobileNavOpen(false)
                       setSocialOpen(false)
                       setAccountOpen(false)
-                      setSidebarTooltip(null)
-                    } else {
-                      showComingSoon(label)
+                    } else if (label === 'Interview Mode') {
+                      handleNewChat('interview')
+                      setMobileNavOpen(false)
+                      setSocialOpen(false)
+                      setAccountOpen(false)
                     }
                   }}
                 >
                   <Icon size={19} strokeWidth={1.8} />
-                  {(isNavExpanded || mobileNavOpen) && <span className="nav-label">{label}</span>}
+                  {(sidebarExpanded || mobileNavOpen) && <span className="nav-label">{label}</span>}
                 </button>
               ))}
             </div>
           </div>
 
           <section className="history-section" aria-label="Recent chats">
-            {(isNavExpanded || mobileNavOpen) && (
+            {(sidebarExpanded || mobileNavOpen) && (
               <>
                 <div className="history-heading">
                   <span>Recent chats</span>
@@ -1068,7 +1061,7 @@ function WorkspaceApp() {
             )}
 
             <div className="history-list">
-              {(isNavExpanded || mobileNavOpen) && (!isLoaded || !isSignedIn) ? (
+              {(sidebarExpanded || mobileNavOpen) && (!isLoaded || !isSignedIn) ? (
                 <div className="history-auth-prompt">
                   <p>{isLoaded
                     ? 'Sign in to save and revisit your chats.'
@@ -1076,7 +1069,7 @@ function WorkspaceApp() {
                   <a href="/sign-in" className="history-auth-button">Log in</a>
                   <a href="/sign-up" className="history-auth-button secondary">Sign up</a>
                 </div>
-              ) : (isNavExpanded || mobileNavOpen) && (
+              ) : (sidebarExpanded || mobileNavOpen) && (
                 filteredChats.length === 0 ? (
                   <p className="empty-history">No matching conversations</p>
                 ) : (
@@ -1086,7 +1079,6 @@ function WorkspaceApp() {
                         type="button"
                         className={`chat-history ${chat.id === activeChat?.id ? 'active' : ''}`}
                         onClick={() => { handleSelectChat(chat.id); setMobileNavOpen(false) }}
-                        data-tooltip={chat.title}
                       >
                         {chat.pinned ? <Pin size={14} strokeWidth={1.8} /> : <MessageSquare size={15} strokeWidth={1.7} />}
                         <span>{chat.title}</span>
@@ -1109,7 +1101,6 @@ function WorkspaceApp() {
                               setOpenChatMenuId(chat.id)
                             }
                           }}
-                          data-tooltip="More options"
                           aria-label={`More options for ${chat.title}`}
                           aria-haspopup="menu"
                           aria-expanded={openChatMenuId === chat.id}
@@ -1142,24 +1133,13 @@ function WorkspaceApp() {
             type="button"
             className={`nav-rail-item social-trigger ${socialOpen ? 'active' : ''}`}
             onClick={() => {
-              // Clear any already-visible floating tooltip before opening the menu.
-              setSidebarTooltip(null)
               setSocialOpen((value) => !value)
               setAccountOpen(false)
             }}
             aria-expanded={socialOpen}
-            data-tooltip="Connect with me"
-            onMouseEnter={(event) => {
-              if (!isNavExpanded && !socialOpen) showSidebarTooltip(event, 'Connect with me')
-            }}
-            onMouseLeave={() => setSidebarTooltip(null)}
-            onFocus={(event) => {
-              if (!isNavExpanded && !socialOpen) showSidebarTooltip(event, 'Connect with me')
-            }}
-            onBlur={() => setSidebarTooltip(null)}
           >
             <ExternalLink size={18} />
-            {(isNavExpanded || mobileNavOpen) && <span className="nav-label">Connect with me</span>}
+            {(sidebarExpanded || mobileNavOpen) && <span className="nav-label">Connect with me</span>}
           </button>
 
           {socialOpen && (
@@ -1189,14 +1169,13 @@ function WorkspaceApp() {
             }}
             aria-expanded={accountOpen}
             aria-label={isSignedIn ? 'Open account menu' : 'Open sign in menu'}
-            data-tooltip={accountOpen ? undefined : (isSignedIn ? 'Your account' : 'Sign in')}
           >
             {isSignedIn && user?.imageUrl ? (
               <img className="account-avatar account-avatar-image" src={user.imageUrl} alt="" />
             ) : (
               <span className="account-avatar">{isSignedIn ? (accountDisplayName?.charAt(0)?.toUpperCase() || 'S') : <UserRound size={17} />}</span>
             )}
-            {(isNavExpanded || mobileNavOpen) && (
+            {(sidebarExpanded || mobileNavOpen) && (
               <>
                 <span className="account-copy">
                   <strong>{isLoaded && isSignedIn ? accountDisplayName : 'Your account'}</strong>
@@ -1244,13 +1223,13 @@ function WorkspaceApp() {
                 </>
               ) : (
                 <>
-                  <button type="button" className="account-feature-locked" disabled title="Sign in to use this feature">
+                  <button type="button" className="account-feature-locked" disabled>
                     <UserRound size={16} /> Manage account <LockKeyhole size={14} />
                   </button>
-                  <button type="button" className="account-feature-locked" disabled title="Sign in to use this feature">
+                  <button type="button" className="account-feature-locked" disabled>
                     <Brain size={16} /> Saved memory <LockKeyhole size={14} />
                   </button>
-                  <button type="button" className="account-feature-locked" disabled title="Sign in to use this feature">
+                  <button type="button" className="account-feature-locked" disabled>
                     <Settings size={16} /> Settings <LockKeyhole size={14} />
                   </button>
                   <div className="account-guest-auth-actions">
@@ -1264,29 +1243,83 @@ function WorkspaceApp() {
                 </>
               )}
 
-              <button
-                type="button"
-                className="theme-toggle-option"
-                onClick={() => setTheme((current) => current === 'system' ? 'light' : current === 'light' ? 'dark' : 'system')}
-              >
-                {theme === 'system' ? <Monitor size={16} /> : theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-                {theme === 'system' ? 'System theme' : theme === 'dark' ? 'Light theme' : 'Dark theme'}
-                <span className={`theme-switch ${theme}`} aria-hidden="true"><span /></span>
-              </button>
             </div>
           )}
         </div>
       </aside>
 
-      <main className="main-workspace">
-        <button
-          type="button"
-          className="mobile-nav-toggle"
-          onClick={() => setMobileNavOpen(true)}
-          aria-label="Open navigation"
-        >
-          <PanelLeftOpen size={20} />
-        </button>
+      <main className={`main-workspace ${activeChat?.temporary ? 'temporary-chat-active' : ''}`}>
+        <header className="workspace-topbar">
+          <button
+            type="button"
+            className="mobile-nav-toggle"
+            onClick={() => setMobileNavOpen(true)}
+            aria-label="Open navigation"
+          >
+            <PanelLeftOpen size={20} />
+          </button>
+          <div className="workspace-heading">
+            <span className="workspace-heading-icon"><TrishulMark size={17} /></span>
+            <span>
+              <strong>{activeView === 'interview' ? 'Interview Mode' : (activeChat?.title === 'New chat' ? 'Siva-AI' : activeChat?.title)}</strong>
+              <small>{activeView === 'interview' ? 'Your AI Interview Partner' : 'Your AI workspace'}</small>
+            </span>
+          </div>
+          {messages.length === 0 ? (
+            <button
+              type="button"
+              className={`temporary-chat-toggle ${activeChat?.temporary ? 'active' : ''}`}
+              onClick={toggleTemporaryChat}
+              aria-label={activeChat?.temporary ? 'Turn temporary chat off' : 'Turn temporary chat on'}
+              aria-pressed={activeChat?.temporary === true}
+              title={activeChat?.temporary ? 'Turn temporary chat off' : 'Turn temporary chat on'}
+            >
+              <MessageSquare size={18} />
+              <span>Temporary chat</span>
+            </button>
+          ) : (
+            <div className="active-chat-actions-wrap">
+              <button
+                type="button"
+                className="active-chat-actions-trigger"
+                onClick={() => setIsActiveChatMenuOpen((open) => !open)}
+                aria-label="Chat options"
+                aria-haspopup="menu"
+                aria-expanded={isActiveChatMenuOpen}
+              >
+                <MoreHorizontal size={20} />
+              </button>
+              {isActiveChatMenuOpen && (
+                <div className="active-chat-options-menu" role="menu" aria-label="Chat options">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={lastUserMessageIndex < 0}
+                    onClick={() => {
+                      const lastUserMessage = messages[lastUserMessageIndex]
+                      if (!lastUserMessage || !activeChat?.id) return
+                      setEditingMessage({
+                        chatId: activeChat.id,
+                        index: lastUserMessageIndex,
+                        originalText: lastUserMessage.text,
+                        draft: lastUserMessage.text,
+                      })
+                      setIsActiveChatMenuOpen(false)
+                    }}
+                  >
+                    <Pencil size={15} /> Edit last message
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => { openRenameDialog(activeChat); setIsActiveChatMenuOpen(false) }}>
+                    <Pencil size={15} /> Rename chat
+                  </button>
+                  <button type="button" role="menuitem" className="delete-option" onClick={() => { setDeleteChatId(activeChat.id); setIsActiveChatMenuOpen(false) }}>
+                    <Trash2 size={15} /> Delete chat
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </header>
         {mobileNavOpen && (
           <button
             type="button"
@@ -1295,65 +1328,31 @@ function WorkspaceApp() {
             onClick={() => setMobileNavOpen(false)}
           />
         )}
+        {activeChat?.temporary && (
+          <div className="temporary-chat-notice" role="status">
+            <MessageSquare size={15} aria-hidden="true" />
+            <strong>Temporary chat</strong>
+            <span>This chat isn't saved anywhere.</span>
+          </div>
+        )}
         <section className="chat-box">
           <div
             className="messages-container"
             ref={messagesContainerRef}
             onScroll={handleMessagesScroll}
           >
-            <div className="messages-content">
+            <div className={`messages-content ${messages.length === 0 ? 'welcome-content' : ''}`}>
               {messages.length === 0 ? (
-                <div
-                  className={`welcome ${activeView === 'beu'
-                      ? 'beu-welcome'
-                      : activeView === 'interview'
-                        ? 'interview-welcome'
-                        : ''
-                    }`}
-                >
+                <div className={`welcome ${activeView === 'interview' ? 'interview-welcome' : ''}`}>
                   <div className="welcome-brand-mark" aria-hidden="true">
                     <TrishulMark size={25} strokeWidth={1.7} />
                   </div>
-                  <h1>
-                    {activeView === 'beu'
-                      ? 'BEU Study Mode'
-                      : activeView === 'interview'
-                        ? 'Interview Mode'
-                        : 'Welcome to Siva AI'}
-                  </h1>
-                  <p>
-                    {activeView === 'beu'
-                      ? 'A dedicated study space for Bihar Engineering University syllabi, subjects, previous-year questions, and exam preparation.'
-                      : activeView === 'interview'
-                        ? 'Prepare for technical and HR interviews with structured practice, clear explanations, and actionable feedback.'
-                        : 'Your ideas, questions, and code — let’s work on them together.'}
-                  </p>
+                  <h1>{activeView === 'interview' ? 'Interview Mode' : 'Welcome to Siva AI'}</h1>
+                  <p>{activeView === 'interview'
+                    ? 'Prepare for technical and HR interviews with structured practice, clear explanations, and actionable feedback.'
+                    : 'Your ideas, questions, and code — let’s work on them together.'}</p>
                   <div className="prompt-cards">
-                    {activeView === 'beu' ? (
-                      <>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Explain Bihar Engineering University (BEU), including its overview, academic system, semester structure, examination process, grading, and useful official student resources. Clearly flag any information that needs current verification, and ask me for my course and branch.')}>
-                          <GraduationCap size={18} /><span><strong>Learn about BEU</strong><small>University, semesters, and exams</small></span>
-                        </button>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Help me understand and organize my BEU syllabus. First ask for my course, branch, semester, and subject. Then list the syllabus unit by unit with learning outcomes and priorities. Do not present a syllabus as verified unless an official document is available.')}>
-                          <MessageSquare size={18} /><span><strong>Syllabus and unit-wise topics</strong><small>Based on branch, semester, and subject</small></span>
-                        </button>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Help me prepare for my BEU exams. First ask for my branch, semester, subjects, and exam date. Then create a realistic daily timetable with unit-wise targets, revision sessions, and mock tests.')}>
-                          <Pencil size={18} /><span><strong>Exam preparation plan</strong><small>Timetable, revision, and priority topics</small></span>
-                        </button>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Help me prepare using BEU previous-year questions (PYQs). First ask for my branch, semester, subject, and available exam years or papers. Organize questions by topic and identify recurring themes. If actual papers are unavailable, clearly label generated questions as practice questions, not real PYQs.')}>
-                          <Bot size={18} /><span><strong>Previous-year question practice</strong><small>Past papers and topic-wise practice</small></span>
-                        </button>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Help me practise writing marks-oriented answers for BEU exams. Ask for the subject, unit, marks (2, 5, 10, or 15), and question. Then structure the answer with a definition, headings, suggested diagrams, examples, and a conclusion.')}>
-                          <Pencil size={18} /><span><strong>Answer-writing practice</strong><small>Answers for 2, 5, 10, or 15 marks</small></span>
-                        </button>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Help me revise key concepts for BEU, subject by subject. First ask for my branch, semester, and subject, then provide unit-wise quick notes, key formulas and definitions, and a short recap. Do not guarantee that any topic will appear on an exam.')}>
-                          <Sparkles size={18} /><span><strong>Quick notes and revision</strong><small>Definitions, formulas, and concise notes</small></span>
-                        </button>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Test me on a BEU subject. First ask for my branch, semester, subject, and unit. Then ask multiple-choice, short-answer, and long-answer questions one at a time. After each response, explain the answer and track my score and weak areas.')}>
-                          <Code2 size={18} /><span><strong>Practice test</strong><small>Quiz, score, and weak-area analysis</small></span>
-                        </button>
-                      </>
-                    ) : activeView === 'interview' ? (
+                    {activeView === 'interview' ? (
                       <>
                         <button type="button" className="prompt-card" onClick={() => sendMessage('Act as a technical interviewer for a CSE candidate. Ask my target role, experience level, and preferred topics, then conduct a realistic mock interview one question at a time. Give feedback after each answer.')}>
                           <BriefcaseBusiness size={18} /><span><strong>Mock interview</strong><small>Realistic interview practice</small></span>
@@ -1372,9 +1371,6 @@ function WorkspaceApp() {
                         </button>
                         <button type="button" className="prompt-card" onClick={() => sendMessage('Quiz me on core computer science interview topics such as DBMS, operating systems, computer networks, and OOP. Ask which topic and difficulty I prefer, then ask one question at a time and explain my mistakes.')}>
                           <Bot size={18} /><span><strong>Core CS questions</strong><small>DBMS, OS, CN and OOP</small></span>
-                        </button>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Review my resume for a fresher software developer role. Ask me to paste the resume and target job description, then suggest specific improvements without inventing experience or skills.')}>
-                          <Folder size={18} /><span><strong>Resume review</strong><small>Improve resume for the role</small></span>
                         </button>
                       </>
                     ) : (
@@ -1397,9 +1393,6 @@ function WorkspaceApp() {
                         <button type="button" className="prompt-card" onClick={() => sendMessage('Help me write, improve, or debug a Python program. First ask what I want the program to do, then explain the solution step by step.')}>
                           <Code2 size={18} /><span><strong>Python help</strong><small>Write, understand or debug code</small></span>
                         </button>
-                        <button type="button" className="prompt-card" onClick={() => sendMessage('Help me prepare for an upcoming exam. Ask for my subject, exam date, syllabus progress, and daily available study time, then create a practical revision plan.')}>
-                          <GraduationCap size={18} /><span><strong>Exam study plan</strong><small>Prepare with focused revision</small></span>
-                        </button>
                       </>
                     )}
                   </div>
@@ -1408,9 +1401,29 @@ function WorkspaceApp() {
                 <div className="message-list">
                   {messages.map((msg, index) => (
                     <div
-                      className={`message-row ${msg.sender}`}
+                      className={`message-row ${msg.sender} ${activeMessageAction?.chatId === activeChat?.id && activeMessageAction?.index === index ? 'actions-visible' : ''}`}
                       key={`${activeChat?.id}-${index}`}
+                      onClick={(event) => {
+                        if (!window.matchMedia('(hover: none) and (pointer: coarse)').matches) return
+                        if (event.target.closest('button, a, input, textarea, select')) return
+                        setActiveMessageAction((current) =>
+                          current?.chatId === activeChat?.id && current?.index === index
+                            ? null
+                            : { chatId: activeChat.id, index },
+                        )
+                      }}
                     >
+                      {msg.sender === 'user' ? (
+                        <div className="message-author">
+                          <span className="message-author-avatar user"><UserRound size={16} /></span>
+                          <strong>You</strong>
+                        </div>
+                      ) : (
+                        <div className="message-author">
+                          <span className="message-author-avatar"><TrishulMark size={19} /></span>
+                          <strong>Siva</strong>
+                        </div>
+                      )}
                       <article className={`message ${msg.sender}`}>
                         <div className="message-body">
                           {editingMessage?.chatId === activeChat?.id && editingMessage?.index === index ? (
@@ -1445,7 +1458,6 @@ function WorkspaceApp() {
                                           className="code-copy-btn"
                                           onClick={() => copyText(codeText, 'Code copied')}
                                           aria-label="Copy code"
-                                          data-tooltip="Copy code"
                                         >
                                           <Copy size={15} />
                                         </button>
@@ -1457,7 +1469,7 @@ function WorkspaceApp() {
                                 {msg.text}
                               </ReactMarkdown>
                             ) : isStreaming && index === messages.length - 1 ? (
-                              <span className="typing-indicator" aria-label="Thinking">
+                              <span className="typing-indicator" role="status" aria-label="Siva-AI is thinking" aria-live="polite">
                                 <span /><span /><span />
                               </span>
                             ) : null
@@ -1472,7 +1484,6 @@ function WorkspaceApp() {
                             type="button"
                             onClick={() => copyText(msg.text, 'Message copied')}
                             aria-label="Copy message"
-                            data-tooltip="Copy message"
                           >
                             <Copy size={15} />
                           </button>
@@ -1484,7 +1495,6 @@ function WorkspaceApp() {
                                 setEditingMessage({ chatId: activeChat.id, index, originalText: msg.text, draft: msg.text })
                               }}
                               aria-label="Edit message"
-                              data-tooltip="Edit message"
                             >
                               <Pencil size={15} />
                             </button>
@@ -1503,7 +1513,6 @@ function WorkspaceApp() {
                                 sendMessage(retryText)
                               }}
                               aria-label="Try again"
-                              data-tooltip="Try again"
                             >
                               <RotateCcw size={15} />
                             </button>
@@ -1517,42 +1526,25 @@ function WorkspaceApp() {
             </div>
           </div>
 
+          {showScrollLatest && messages.length > 0 && (
+            <button
+              type="button"
+              className="scroll-latest-button"
+              onClick={() => {
+                shouldAutoScrollRef.current = true
+                scrollToBottom('smooth')
+                setShowScrollLatest(false)
+              }}
+              aria-label="Scroll to latest message"
+            >
+              <ChevronDown size={18} />
+            </button>
+          )}
+
           <form
             className="input-area"
             onSubmit={submitComposer}
           >
-            <div className="composer-model-row" ref={modelPickerRef}>
-              <button
-                type="button"
-                className={`composer-model-trigger ${modelMenuOpen ? 'open' : ''}`}
-                onClick={() => setModelMenuOpen((open) => !open)}
-                aria-expanded={modelMenuOpen}
-                aria-haspopup="menu"
-              >
-                <span className="composer-model-spark"><Sparkles size={15} /></span>
-                <span>{selectedMode === 'beu' ? 'BEU Study Mode' : selectedMode === 'interview' ? 'Interview Mode' : 'Normal Mode'}</span>
-                <ChevronDown size={14} />
-              </button>
-              {modelMenuOpen && (
-                <div className="composer-model-menu" role="menu">
-                  <button type="button" role="menuitem" onClick={() => { setModelMenuOpen(false); handleModeChange('chat') }}>
-                    <MessageSquare size={17} />
-                    <span><strong>Normal Mode</strong><small>General chat and coding help</small></span>
-                    {selectedMode === 'chat' && <Check size={15} />}
-                  </button>
-                  <button type="button" role="menuitem" onClick={() => { setModelMenuOpen(false); handleModeChange('beu') }}>
-                    <GraduationCap size={17} />
-                    <span><strong>BEU Study Mode</strong><small>Syllabus, PYQs & exams</small></span>
-                    {selectedMode === 'beu' && <Check size={15} />}
-                  </button>
-                  <button type="button" role="menuitem" onClick={() => { setModelMenuOpen(false); handleModeChange('interview') }}>
-                    <BriefcaseBusiness size={17} />
-                    <span><strong>Interview Mode</strong><small>DSA, HR & mock interviews</small></span>
-                    {selectedMode === 'interview' && <Check size={15} />}
-                  </button>
-                </div>
-              )}
-            </div>
             <textarea
               ref={textareaRef}
               placeholder="Ask Siva anything..."
@@ -1571,13 +1563,20 @@ function WorkspaceApp() {
             >
               <Plus size={19} />
             </button>
+            <button
+            type="button"
+            className="composer-mic-button"
+            aria-label="Voice input coming soon"
+            disabled
+            >
+            <Mic size={18} />
+            </button>
             {isStreaming ? (
               <button
                 type="button"
                 className="stop-btn composer-send-button"
                 onClick={stopGeneration}
                 aria-label="Stop generating"
-                data-tooltip="Stop generating"
               >
                 <Square size={15} fill="currentColor" />
                 <span>Stop</span>
@@ -1588,7 +1587,6 @@ function WorkspaceApp() {
                 className="composer-send-button"
                 disabled={!message.trim()}
                 aria-label="Send message"
-                data-tooltip="Send message"
               >
                 <ArrowUp size={19} />
                 <span>Send</span>
@@ -1618,7 +1616,7 @@ function WorkspaceApp() {
           <div className="rename-dialog account-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="account-settings-title">
             <div className="rename-dialog-heading">
               <div className="rename-dialog-icon"><Settings size={18} /></div>
-              <div><h2 id="account-settings-title">Account settings</h2><p>Manage your Siva AI profile and appearance.</p></div>
+              <div><h2 id="account-settings-title">Account settings</h2><p>Manage your Siva AI profile.</p></div>
               <button type="button" className="rename-close" onClick={() => setSettingsOpen(false)} aria-label="Close settings"><X size={17} /></button>
             </div>
             {isSignedIn ? (
@@ -1629,16 +1627,8 @@ function WorkspaceApp() {
                 <div className="rename-dialog-actions"><button type="button" className="rename-cancel" onClick={() => { setSettingsOpen(false); openUserProfile() }}>Manage account</button><button type="submit" className="rename-save" disabled={savingDisplayName || !displayNameDraft.trim()}>{savingDisplayName ? 'Saving…' : 'Save name'}</button></div>
               </form>
             ) : (
-              <p>Sign in to manage your profile. You can still change the appearance below.</p>
+              <p>Sign in to manage your profile.</p>
             )}
-            <div className="account-settings-row account-appearance-row">
-              <div><strong>Appearance</strong><small>Choose Light, Dark, or follow your device setting.</small></div>
-              <div className="theme-preference-options" role="group" aria-label="Appearance preference">
-                <button type="button" className={theme === 'light' ? 'selected' : ''} aria-pressed={theme === 'light'} onClick={() => setTheme('light')}><Sun size={15} /> Light</button>
-                <button type="button" className={theme === 'dark' ? 'selected' : ''} aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}><Moon size={15} /> Dark</button>
-                <button type="button" className={theme === 'system' ? 'selected' : ''} aria-pressed={theme === 'system'} onClick={() => setTheme('system')}><Monitor size={15} /> System</button>
-              </div>
-            </div>
             <div className="rename-dialog-actions"><button type="button" className="rename-cancel" onClick={() => setSettingsOpen(false)}>Done</button></div>
           </div>
         </div>
@@ -1707,12 +1697,6 @@ function WorkspaceApp() {
         </div>
       )}
 
-      {sidebarTooltip && !isNavExpanded && !socialOpen && !accountOpen && (
-        <div className="siva-floating-tooltip" role="tooltip" style={{ top: sidebarTooltip.top, left: sidebarTooltip.left }}>
-          {sidebarTooltip.label}
-        </div>
-      )}
-
       {toast && (
         <div className="toast-notification" role="status">
           <Check size={17} />
@@ -1736,26 +1720,6 @@ function WorkspaceApp() {
 function App() {
   const path = window.location.pathname
 
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-color-scheme: dark)')
-    const applyAuthPageTheme = () => {
-      let preference = 'system'
-      try { preference = window.localStorage.getItem(THEME_STORAGE_KEY) || 'system' } catch { /* use system */ }
-      const resolved = preference === 'system' ? (media.matches ? 'dark' : 'light') : preference
-      document.documentElement.dataset.theme = resolved
-      document.body.dataset.theme = resolved
-      document.documentElement.dataset.themePreference = preference
-    }
-    applyAuthPageTheme()
-    media.addEventListener?.('change', applyAuthPageTheme)
-    window.addEventListener('storage', applyAuthPageTheme)
-    return () => {
-      media.removeEventListener?.('change', applyAuthPageTheme)
-      window.removeEventListener('storage', applyAuthPageTheme)
-    }
-  }, [])
-
-
   if (path.startsWith('/sign-in')) {
     return (
       <div className="siva-auth-page">
@@ -1768,7 +1732,7 @@ function App() {
             signUpFallbackRedirectUrl="/"
             appearance={{
               variables: {
-                colorPrimary: '#2563eb',
+                colorPrimary: '#f58f7c',
                 colorBackground: 'var(--siva-auth-card, #ffffff)',
                 colorText: 'var(--siva-auth-text, #172033)',
                 colorTextSecondary: 'var(--siva-auth-muted, #64748b)',
@@ -1807,7 +1771,7 @@ function App() {
             signInFallbackRedirectUrl="/"
             appearance={{
               variables: {
-                colorPrimary: '#2563eb',
+                colorPrimary: '#f58f7c',
                 colorBackground: 'var(--siva-auth-card, #ffffff)',
                 colorText: 'var(--siva-auth-text, #172033)',
                 colorTextSecondary: 'var(--siva-auth-muted, #64748b)',

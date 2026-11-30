@@ -1,0 +1,507 @@
+import { useState } from 'react'
+import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  AudioLines,
+  Brain,
+  BriefcaseBusiness,
+  Check,
+  ChevronDown,
+  Code2,
+  Database,
+  Layers3,
+  LockKeyhole,
+  Menu,
+  Mic,
+  MessageSquareText,
+  Plus,
+  ShieldCheck,
+  Sparkles,
+  UserRound,
+  X,
+  Zap,
+} from 'lucide-react'
+import './LandingPage.css'
+
+const highlights = [
+  { Icon: Sparkles, title: 'AI powered', detail: 'Google Gemini integration' },
+  { Icon: Brain, title: 'Personal memory', detail: 'Context-aware conversations' },
+  { Icon: LockKeyhole, title: 'Private', detail: 'Personal user accounts' },
+  { Icon: Zap, title: 'Responsive', detail: 'Desktop + mobile experience' },
+]
+
+const features = [
+  { Icon: MessageSquareText, title: 'Smart conversations', detail: 'Natural AI-powered conversations for the questions, ideas, and problems on your mind.' },
+  { Icon: Brain, title: 'Personal memory', detail: 'Useful context can be retained to make signed-in conversations more personal.' },
+  { Icon: Layers3, title: 'Chat history', detail: 'Return to previous conversations and keep your ideas organized in one place.' },
+  { Icon: UserRound, title: 'Private accounts', detail: 'Sign in to keep your conversations and saved memory connected to your account.' },
+  { Icon: AudioLines, title: 'Responsive experience', detail: 'A considered experience that adapts from desktop to mobile.' },
+  { Icon: Zap, title: 'Fast AI assistance', detail: 'A FastAPI backend connects your conversations to Google Gemini.' },
+]
+
+const workflow = ['Choose role', 'AI interviewer', 'Answer questions', 'Get feedback', 'Improve']
+
+const productValues = [
+  { Icon: Brain, title: 'Personalized', detail: 'Saved memory can retain useful context for signed-in conversations.' },
+  { Icon: BriefcaseBusiness, title: 'Focused', detail: 'Choose between general assistance and dedicated interview practice.' },
+  { Icon: LockKeyhole, title: 'Private', detail: 'Account histories are kept separate; guest chats stay in your current tab.' },
+  { Icon: Sparkles, title: 'Simple', detail: 'Questions, chat history, memory, and interview prep in one workspace.' },
+  { Icon: Zap, title: 'Evolving', detail: 'Built to keep improving for learning, coding, and preparation.' },
+]
+
+function BrandMark({ compact = false }) {
+  return (
+    <a className="landing-brand" href="#home" aria-label="Siva-AI home">
+      <span className="landing-brand-mark" aria-hidden="true">🔱</span>
+      {!compact && <span>Siva-AI</span>}
+    </a>
+  )
+}
+
+function Composer({ onSend, onAttachment }) {
+  const [draft, setDraft] = useState('')
+
+  function submit(event) {
+    event.preventDefault()
+    const text = draft.trim()
+    if (!text) return
+    onSend(text)
+    setDraft('')
+  }
+
+  return (
+    <form className="landing-composer" onSubmit={submit}>
+      <button
+        className="landing-composer-icon"
+        type="button"
+        aria-label="Add attachment — coming soon"
+        onClick={onAttachment}
+      >
+        <Plus size={20} />
+      </button>
+      <textarea
+        value={draft}
+        onChange={(event) => {
+          setDraft(event.target.value)
+          event.target.style.height = 'auto'
+          event.target.style.height = `${Math.min(event.target.scrollHeight, 144)}px`
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.shiftKey) {
+            event.preventDefault()
+            submit(event)
+          }
+        }}
+        placeholder="Ask Siva anything..."
+        aria-label="Message Siva-AI"
+        rows={1}
+      />
+      <button
+        className="landing-composer-icon landing-composer-mic"
+        type="button"
+        aria-label="Voice input coming soon"
+        disabled
+      >
+        <Mic size={19} />
+      </button>
+      <button className="landing-composer-send" type="submit" disabled={!draft.trim()} aria-label="Send message">
+        <ArrowUp size={21} />
+      </button>
+    </form>
+  )
+}
+
+function SectionHeading({ eyebrow, title, detail, align = 'left' }) {
+  return (
+    <div className={`landing-section-heading ${align === 'center' ? 'centered' : ''}`}>
+      {eyebrow && <span className="landing-eyebrow">{eyebrow}</span>}
+      <h2>{title}</h2>
+      {detail && <p>{detail}</p>}
+    </div>
+  )
+}
+
+function LandingNavbar({ onStart }) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  return (
+    <header className="landing-nav-wrap">
+      <nav className="landing-nav" aria-label="Main navigation">
+        <BrandMark />
+        <div className={`landing-nav-links ${menuOpen ? 'open' : ''}`}>
+          <a className="active" href="#home" onClick={() => setMenuOpen(false)}>Home</a>
+          <a href="#features" onClick={() => setMenuOpen(false)}>Features</a>
+          <a href="#interview" onClick={() => setMenuOpen(false)}>Interview Mode</a>
+          <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
+          <div className="landing-mobile-actions">
+            <a className="landing-nav-login" href="/sign-in">Log in</a>
+            <button className="landing-button primary" type="button" onClick={() => { setMenuOpen(false); onStart('chat') }}>
+              Get started <ArrowRight size={16} />
+            </button>
+          </div>
+        </div>
+        <div className="landing-nav-actions">
+          <a className="landing-nav-login" href="/sign-in">Log in</a>
+          <button className="landing-button primary" type="button" onClick={() => onStart('chat')}>
+            Get started <ArrowRight size={16} />
+          </button>
+        </div>
+        <button
+          type="button"
+          className="landing-menu-toggle"
+          aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          {menuOpen ? <X size={21} /> : <Menu size={21} />}
+        </button>
+      </nav>
+    </header>
+  )
+}
+
+function HeroSection({ onSend, onAttachment }) {
+  return (
+    <section className="landing-hero landing-container" aria-labelledby="hero-title">
+      <div className="landing-hero-copy">
+        <div className="landing-badge"><span className="landing-badge-dot" /> AI-powered assistance</div>
+        <h1 id="hero-title">Your AI assistant for <em>learning, coding</em> &amp; interviews.</h1>
+        <p className="landing-hero-description">Ask questions, learn faster, solve problems, and prepare for your next interview with Siva-AI.</p>
+        <Composer onSend={onSend} onAttachment={onAttachment} />
+        <p className="landing-composer-note"><LockKeyhole size={13} /> Chat as a guest, or sign in to save history</p>
+        <a className="landing-scroll-hint" href="#experiences">Discover Siva-AI <ArrowDown size={14} /></a>
+      </div>
+      <div className="landing-hero-art" aria-label="Abstract Siva-AI conversation illustration">
+        <div className="hero-art-orbit orbit-one" />
+        <div className="hero-art-orbit orbit-two" />
+        <div className="hero-art-core"><span>🔱</span><i /></div>
+        <div className="hero-float-card hero-float-top">
+          <span className="hero-float-icon"><Sparkles size={16} /></span>
+          <span><strong>Ideas, meet clarity.</strong><small>Explore something new</small></span>
+        </div>
+        <div className="hero-float-card hero-float-bottom">
+          <span className="hero-float-icon pink"><MessageSquareText size={16} /></span>
+          <span><strong>One thoughtful answer</strong><small>Ready when you are</small></span>
+          <span className="hero-card-check"><Check size={13} /></span>
+        </div>
+        <div className="hero-art-caption"><span /> A little more focus, every day</div>
+      </div>
+    </section>
+  )
+}
+
+function HighlightsSection() {
+  return (
+    <section className="landing-highlights landing-container" aria-label="Siva-AI highlights">
+      {highlights.map(({ Icon, title, detail }) => (
+        <article className="landing-highlight" key={title}>
+          <span className="landing-highlight-icon"><Icon size={17} /></span>
+          <span><strong>{title}</strong><small>{detail}</small></span>
+        </article>
+      ))}
+    </section>
+  )
+}
+
+function ExperienceCards({ onStart }) {
+  return (
+    <section className="landing-section landing-experiences" id="experiences">
+      <div className="landing-container">
+        <SectionHeading
+          eyebrow="One platform, two experiences"
+          title={<>One platform.<br /><span>Two experiences.</span></>}
+          detail="From the first curious question to your next big interview, find the right kind of help."
+        />
+        <div className="landing-experience-grid">
+          <article className="landing-experience-card general-card">
+            <div className="experience-card-top"><span className="experience-icon"><Sparkles size={21} /></span><span className="experience-index">01 / GENERAL</span></div>
+            <div className="experience-card-art general-art" aria-hidden="true">
+              <span className="experience-art-orbit" /><span className="experience-art-dot dot-a" /><span className="experience-art-dot dot-b" /><span className="experience-art-dot dot-c" />
+              <span className="experience-art-glyph">✳</span>
+            </div>
+            <h3>Siva-AI</h3>
+            <h4>Your general AI assistant</h4>
+            <p>Ask questions, explore ideas, learn concepts, write, code, and get AI-powered assistance in one place.</p>
+            <button className="landing-text-link" type="button" onClick={() => onStart('chat')}>Try Siva-AI <ArrowRight size={16} /></button>
+          </article>
+          <article className="landing-experience-card interview-card">
+            <div className="experience-card-top"><span className="experience-icon pink"><BriefcaseBusiness size={20} /></span><span className="experience-index">02 / INTERVIEW</span></div>
+            <div className="experience-card-art interview-art" aria-hidden="true">
+              <span className="interview-art-line" /><span className="interview-art-circle"><MessageSquareText size={26} /></span><span className="interview-art-stars">✳</span>
+              <span className="interview-art-chip chip-one">Practice</span><span className="interview-art-chip chip-two">Improve</span>
+            </div>
+            <h3>Interview Mode</h3>
+            <h4>Prepare for your next interview</h4>
+            <p>Practice interview questions, improve your answers, and prepare for real-world interviews with AI.</p>
+            <button className="landing-text-link pink-link" type="button" onClick={() => onStart('interview')}>Explore Interview Mode <ArrowRight size={16} /></button>
+          </article>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function FeaturesSection() {
+  return (
+    <section className="landing-section landing-features" id="features">
+      <div className="landing-container">
+        <SectionHeading eyebrow="Thoughtfully equipped" title="Everything You Need in One AI" detail="A helpful set of tools for the way you think, learn, and prepare." align="center" />
+        <div className="landing-feature-grid">
+          {features.map(({ Icon, title, detail }, index) => (
+            <article className="landing-feature-card" key={title}>
+              <span className={`landing-feature-icon feature-tone-${index % 3}`}><Icon size={19} /></span>
+              <h3>{title}</h3>
+              <p>{detail}</p>
+              <span className="feature-card-index">0{index + 1}</span>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function BeforeAfterSection() {
+  return (
+    <section className="landing-section landing-before-after" id="how-it-works">
+      <div className="landing-container">
+        <SectionHeading eyebrow="A clearer way forward" title="From Preparation to Confidence" detail="Bring your questions together, find a starting point, and keep moving forward." />
+        <div className="landing-journey">
+          <article className="journey-card journey-before">
+            <span className="journey-label">Before</span>
+            <h3>Scattered thoughts.<br />Unclear next steps.</h3>
+            <ul><li>Searching everywhere</li><li>Unstructured preparation</li><li>Interview uncertainty</li></ul>
+          </article>
+          <div className="journey-connector" aria-hidden="true"><ArrowRight size={19} /></div>
+          <article className="journey-card journey-with">
+            <span className="journey-label">With Siva-AI</span>
+            <h3>A thoughtful partner<br />for the work ahead.</h3>
+            <ul><li>AI assistance</li><li>Structured preparation</li><li>Personal conversations</li></ul>
+          </article>
+          <div className="journey-connector" aria-hidden="true"><ArrowRight size={19} /></div>
+          <article className="journey-card journey-after">
+            <span className="journey-label">After</span>
+            <h3>Small steps.<br />Real momentum.</h3>
+            <ul><li>Learn</li><li>Practice</li><li>Prepare &amp; improve</li></ul>
+          </article>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function InterviewSection({ onStart }) {
+  return (
+    <section className="landing-section landing-interview" id="interview">
+      <div className="landing-container interview-showcase">
+        <div className="interview-showcase-copy">
+          <span className="landing-eyebrow">A dedicated experience</span>
+          <h2>Your AI<br /><em>Interview Partner</em></h2>
+          <p>Prepare for interviews with a dedicated AI experience designed to help you practise, improve, and build confidence.</p>
+          <button className="landing-button primary" type="button" onClick={() => onStart('interview')}>Explore Interview Mode <ArrowRight size={16} /></button>
+        </div>
+        <div className="interview-workflow" aria-label="Interview preparation workflow">
+          <div className="workflow-line" />
+          {workflow.map((step, index) => (
+            <div className={`workflow-step ${index === 2 ? 'current' : ''}`} key={step}>
+              <span className="workflow-step-number">{String(index + 1).padStart(2, '0')}</span>
+              <span className="workflow-step-dot">{index === 2 ? <Sparkles size={14} /> : <span />}</span>
+              <strong>{step}</strong>
+              {index === 2 && <small>Practice at your own pace</small>}
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function VoiceComingSoon() {
+  return (
+    <section className="landing-container landing-voice">
+      <div className="voice-panel">
+        <div className="voice-panel-copy">
+          <span className="landing-eyebrow">Coming next</span>
+          <h2>Voice-Based Interviews</h2>
+          <p>Experience a more realistic interview environment with voice interaction and AI-powered conversation.</p>
+          <span className="coming-soon-pill"><span /> Coming soon</span>
+        </div>
+        <div className="voice-visual" aria-hidden="true">
+          <span className="voice-ring ring-outer" /><span className="voice-ring ring-middle" /><span className="voice-ring ring-inner" />
+          <span className="voice-mic"><Mic size={23} /></span>
+          <i className="voice-wave wave-one" /><i className="voice-wave wave-two" /><i className="voice-wave wave-three" />
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function DemoSection() {
+  return (
+    <section className="landing-section landing-demo">
+      <div className="landing-container">
+        <SectionHeading eyebrow="A glimpse of what's possible" title="See Siva-AI in Action" detail="A sample conversation, shaped around a question you might ask." align="center" />
+        <div className="demo-window">
+          <div className="demo-window-bar"><div className="demo-dots"><i /><i /><i /></div><span>Conversation preview</span><span className="demo-window-mark">🔱</span></div>
+          <div className="demo-conversation">
+            <div className="demo-user"><span className="demo-avatar user-avatar"><UserRound size={15} /></span><div><small>You</small><p>Explain binary search in a simple way for an interview.</p></div></div>
+            <div className="demo-assistant">
+              <span className="demo-avatar assistant-avatar">🔱</span>
+              <div className="demo-answer"><small>Siva-AI <span>· Sample response</span></small>
+                <p>Binary search is a way to find an item in a <strong>sorted</strong> list by repeatedly cutting the search area in half.</p>
+                <ol><li>Look at the middle item.</li><li>If it matches, you’re done.</li><li>If your target is smaller or larger, keep only that half and repeat.</li></ol>
+                <div className="demo-code"><span>Time complexity</span><code>O(log n)</code><span>Space complexity</span><code>O(1)</code></div>
+                <p className="demo-summary"><Sparkles size={14} /> In an interview, mention that the input must be sorted.</p>
+              </div>
+            </div>
+          </div>
+          <div className="demo-window-footer"><span><span className="demo-online-dot" /> A preview only — ask your own question above</span><ArrowDown size={15} /></div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function PrivacySection() {
+  return (
+    <section className="landing-section landing-privacy">
+      <div className="landing-container privacy-panel">
+        <div className="privacy-copy">
+          <span className="landing-eyebrow">Your space, your conversations</span>
+          <h2>Your AI. Your Conversations.<br /><em>Your Data.</em></h2>
+          <p>Account-based features help keep saved conversations and memory connected to your Siva-AI account.</p>
+          <a className="landing-text-link" href="/sign-up">Create your account <ArrowRight size={16} /></a>
+        </div>
+        <div className="privacy-items">
+          <div><span><LockKeyhole size={17} /></span><strong>Account-based access</strong><Check size={16} /></div>
+          <div><span><Database size={17} /></span><strong>Personal chat history</strong><Check size={16} /></div>
+          <div><span><Brain size={17} /></span><strong>Personal memory</strong><Check size={16} /></div>
+          <div><span><UserRound size={17} /></span><strong>User-specific data</strong><Check size={16} /></div>
+          <div><span><ShieldCheck size={17} /></span><strong>Separate conversations</strong><Check size={16} /></div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function WhySivaSection() {
+  return (
+    <section className="landing-section landing-why">
+      <div className="landing-container">
+        <SectionHeading eyebrow="The experience, by design" title="Why Siva-AI?" detail="A thoughtful space for everyday questions and interview preparation." align="center" />
+        <div className="why-siva-grid">
+          {productValues.map(({ Icon, title, detail }) => (
+            <article className="why-siva-card" key={title}>
+              <span className="why-siva-icon"><Icon size={18} /></span>
+              <h3>{title}</h3>
+              <p>{detail}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function FreeSection({ onStart }) {
+  const features = [
+    'AI conversations',
+    'Chat history',
+    'Personal memory',
+    'Interview preparation',
+    'AI assistance',
+    'Core features',
+  ]
+
+  return (
+    <section className="landing-section landing-pricing" id="pricing">
+      <div className="landing-container">
+        <SectionHeading eyebrow="Straightforward pricing" title="More room to focus." detail="Compare a generic monthly reference with the Siva-AI experience." align="center" />
+        <div className="pricing-cards">
+          <article className="pricing-card pricing-reference">
+            <span className="pricing-plan-label">OTHER AI ASSISTANTS</span>
+            <p className="pricing-price"><strong>₹399</strong><span>/ month</span></p>
+            <p className="pricing-plan-note">Generic reference price. Plans and features vary by provider.</p>
+          </article>
+          <article className="pricing-card pricing-siva">
+            <span className="pricing-plan-label">SIVA-AI</span>
+            <p className="pricing-price"><strong>₹0</strong><span>/ month</span></p>
+            <p className="pricing-plan-note"><strong>Everything Free</strong></p>
+            <button className="landing-button primary" type="button" onClick={() => onStart('chat')}>Start using Siva-AI <ArrowRight size={16} /></button>
+          </article>
+        </div>
+        <div className="pricing-feature-table" role="table" aria-label="Feature comparison">
+          <div className="pricing-feature-row pricing-feature-head" role="row">
+            <span role="columnheader">Included features</span>
+            <span role="columnheader">Other AI assistants</span>
+            <span role="columnheader">Siva-AI</span>
+          </div>
+          {features.map((feature) => (
+            <div className="pricing-feature-row" role="row" key={feature}>
+              <span role="cell">{feature}</span>
+              <span className="pricing-varies" role="cell">Varies by plan</span>
+              <span className="pricing-included" role="cell"><Check size={15} /> Included</span>
+            </div>
+          ))}
+        </div>
+        <p className="pricing-disclaimer">₹399 is an illustrative reference only, not a quoted price from any specific competitor. Chat history and personal memory require an account.</p>
+      </div>
+    </section>
+  )
+}
+
+function FinalCTA({ onStart }) {
+  return (
+    <section className="landing-container landing-final-cta">
+      <div className="final-cta-panel">
+        <span className="landing-eyebrow">Your next step starts here</span>
+        <h2>Ready to meet<br />your AI assistant?</h2>
+        <p>Learn. Practice. Build. Prepare.</p>
+        <div className="final-cta-actions">
+          <button className="landing-button primary" type="button" onClick={() => onStart('chat')}>Start with Siva-AI <ArrowRight size={16} /></button>
+          <button className="landing-button secondary" type="button" onClick={() => onStart('interview')}>Try Interview Mode <ArrowRight size={16} /></button>
+        </div>
+        <span className="final-cta-orbit cta-orbit-one" /><span className="final-cta-orbit cta-orbit-two" />
+      </div>
+    </section>
+  )
+}
+
+function LandingFooter() {
+  return (
+    <footer className="landing-footer">
+      <div className="landing-container landing-footer-main">
+        <div className="landing-footer-brand"><BrandMark /><p>AI assistance for learning, coding<br />and interview preparation.</p></div>
+        <div className="landing-footer-links"><strong>Explore</strong><a href="#home">Home</a><a href="#features">Features</a><a href="#interview">Interview Mode</a><a href="#how-it-works">How it works</a></div>
+        <div className="landing-footer-links"><strong>Your account</strong><a href="/sign-in">Log in</a><a href="/sign-up">Sign up</a><a href="https://github.com/sachinydv0002" target="_blank" rel="noreferrer"><Code2 size={14} /> GitHub <ArrowRight size={12} /></a></div>
+        <a className="landing-back-top" href="#home" aria-label="Back to top"><ChevronDown size={17} /></a>
+      </div>
+      <div className="landing-container landing-footer-bottom"><span>© {new Date().getFullYear()} Siva-AI</span><span>Made for curious minds.</span><span>Built with care <span className="footer-heart">♥</span></span></div>
+    </footer>
+  )
+}
+
+export default function LandingPage({ onStart, onSend, onAttachment }) {
+  return (
+    <div className="siva-landing" id="home">
+      <div className="landing-ambient landing-ambient-one" aria-hidden="true" />
+      <div className="landing-ambient landing-ambient-two" aria-hidden="true" />
+      <LandingNavbar onStart={onStart} />
+      <main>
+        <HeroSection onSend={onSend} onAttachment={onAttachment} />
+        <HighlightsSection />
+        <ExperienceCards onStart={onStart} />
+        <FeaturesSection />
+        <BeforeAfterSection />
+        <InterviewSection onStart={onStart} />
+        <VoiceComingSoon />
+        <DemoSection />
+        <PrivacySection />
+        <WhySivaSection />
+        <FreeSection onStart={onStart} />
+        <FinalCTA onStart={onStart} />
+      </main>
+      <LandingFooter />
+    </div>
+  )
+}
