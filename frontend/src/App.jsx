@@ -1061,8 +1061,20 @@ function WorkspaceApp({ pathname, navigate }) {
     abortControllerRef.current = controller
 
     setMessage('')
-    setIsStreaming(true)
-    shouldAutoScrollRef.current = true
+setIsStreaming(true)
+
+const currentChatMode =
+  chatsRef.current.find(
+    (chat) => chat.id === chatId
+  )?.mode
+
+// Normal Chat = existing auto-scroll.
+// Interview Mode = response stream ke time page ko
+// automatically bottom par mat kheecho.
+shouldAutoScrollRef.current =
+  currentChatMode !== 'interview'
+    ? true
+    : false
     setShowScrollLatest(false)
 
     if (textareaRef.current) textareaRef.current.style.height = '26px'
