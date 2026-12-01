@@ -143,7 +143,7 @@ export default function InterviewExperience({ messages, isStreaming, onSendMessa
     const hasConversation = messages.some((item) => item.sender === 'user' || item.sender === 'ai')
     if (!hasConversation && isNewInterview) {
       const { targetRole, experienceLevel, interviewType, difficulty } = setup
-      const openingPrompt = `Conduct a realistic mock ${interviewType.toLowerCase()} interview for a ${experienceLevel} candidate applying for ${targetRole.trim()}. Use ${difficulty.toLowerCase()} difficulty. Briefly introduce yourself, ask one relevant first question, then wait for the candidate's answer. Ask one question at a time and keep spoken turns concise.`
+      const openingPrompt = `Start a ${difficulty.toLowerCase()} ${interviewType.toLowerCase()} interview for a ${experienceLevel} candidate applying for ${targetRole.trim()}.`
       sendInterviewMessage(openingPrompt, 'interview', [], { focusComposer: false, hideUserMessage: true })
       return
     }

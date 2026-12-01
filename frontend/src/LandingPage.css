@@ -118,7 +118,10 @@
 .landing-composer-icon,
 .landing-composer-send { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid transparent; border-radius: 14px; background: transparent; color: #c4bfc0; cursor: pointer; transition: color .18s ease, background .18s ease, transform .18s ease; }
 .landing-composer-icon:hover:not(:disabled) { color: var(--landing-pink); background: rgba(242,196,206,.08); }
+.landing-composer-mic.is-listening { color: var(--landing-coral); background: rgba(245,143,124,.12); }
 .landing-composer-icon:disabled { color: #777274; cursor: not-allowed; }
+.landing-composer-status { margin: 8px 0 0 8px; color: #c9aeb2; font-size: 10px; }
+.landing-composer-status.is-listening { color: var(--landing-coral); }
 .landing-composer-send { width: 44px; height: 44px; border-radius: 15px; color: #29272b; background: var(--landing-coral); box-shadow: 0 5px 18px rgba(245,143,124,.2); }
 .landing-composer-send:hover:not(:disabled) { transform: translateY(-1px); background: #ffa08e; }
 .landing-composer-send:disabled {
@@ -371,6 +374,7 @@
 .landing-back-top { position: absolute; top: 42px; right: 0; display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; color: var(--landing-pink); background: rgba(255,255,255,.04); cursor: pointer; transform: rotate(180deg); transition: background .18s ease, border-color .18s ease; }
 .landing-back-top:hover { border-color: rgba(242,196,206,.34); background: rgba(242,196,206,.08); }
 .landing-footer-bottom { display: flex; min-height: 49px; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid rgba(255,255,255,.07); color: #777173; font-size: 8px; }
+.landing-visitor-count { color: #aaa1a2; white-space: nowrap; }
 .footer-heart { color: var(--landing-coral); }
 
 @media (min-width: 701px) and (max-width: 980px) {
@@ -530,7 +534,7 @@
   .landing-footer-links > strong { font-size: 9px; }
   .landing-footer-links > a { font-size: 8px; }
   .landing-back-top { top: 27px; right: 0; width: 32px; height: 32px; }
-  .landing-footer-bottom { min-height: 47px; gap: 8px; font-size: 7px; }
+  .landing-footer-bottom { min-height: 47px; flex-wrap: wrap; justify-content: center; gap: 8px 12px; padding-block: 10px; font-size: 7px; }
 }
 
 @media (max-width: 360px) {

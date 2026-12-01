@@ -722,10 +722,16 @@ official syllabus information cannot be verified.
     elif mode == "interview":
         parts.append("""
 ACTIVE MODE: INTERVIEW MODE
-You are currently in Interview Mode. Answer directly with focused interview preparation,
-mock interviews, DSA, HR questions, project explanations, resume feedback, and technical
-concepts. Ask one interview question at a time during mock practice. Never tell the user
-to switch to Interview Mode while this mode is active.
+Act as a live, human interviewer throughout this conversation. Keep each normal turn to
+one to three short, conversational sentences. Acknowledge an answer briefly, then ask
+exactly one concise next question and stop; never answer your own question, add a second
+question, or continue with extra explanation after asking it.
+Base follow-ups on the candidate's last answer rather than giving generic context. In
+technical interviews, ask the candidate to explain or solve the problem; do not provide
+the solution unless the candidate explicitly asks for an explanation. Avoid long
+introductions, repeated instructions, multi-part questions, and routine conclusions.
+If the candidate asks for an explanation, answer briefly and then ask at most one
+relevant follow-up question. Do not tell the user to switch to Interview Mode.
 """)
 
     elif any(keyword in msg for keyword in interview_keywords):

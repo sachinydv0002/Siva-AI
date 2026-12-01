@@ -16,6 +16,7 @@ import {
   LockKeyhole,
   Menu,
   Mic,
+  MicOff,
   MessageSquareText,
   ShieldCheck,
   Sparkles,
@@ -50,6 +51,13 @@ const composerSuggestions = [
   'Prepare me for a technical interview',
   'Build a study plan for me',
 ]
+const LANDING_API_BASE = `${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/api`
+const VISITOR_COUNT_FALLBACK = 5670
+
+function createVisitorSessionId() {
+  return window.crypto?.randomUUID?.()
+    || `${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
 
 const productValues = [
   { Icon: Brain, title: 'Personalized', detail: 'Saved memory can retain useful context for signed-in conversations.' },
@@ -72,8 +80,14 @@ function BrandMark({ compact = false }) {
 function Composer({ onSend, attachments, onAttachmentsChange, textareaRef }) {
   const [draft, setDraft] = useState('')
   const [suggestionIndex, setSuggestionIndex] = useState(0)
+  const [listening, setListening] = useState(false)
+  const [voiceNotice, setVoiceNotice] = useState('')
   const composerRef = useRef(null)
   const scheduleVisibilityCheckRef = useRef(() => {})
+  const recognitionRef = useRef(null)
+  const recognitionBaseRef = useRef('')
+  const recognitionTextRef = useRef('')
+  const intentionalStopRef = useRef(false)
 
   useEffect(() => {
     if (draft) return undefined
@@ -130,11 +144,114 @@ function Composer({ onSend, attachments, onAttachmentsChange, textareaRef }) {
     event.preventDefault()
     const text = draft.trim()
     if (!text && !attachments.length) return
+    stopVoiceInput()
     onSend(text, attachments)
     setDraft('')
     if (textareaRef.current) textareaRef.current.style.height = 'auto'
     scheduleVisibilityCheckRef.current()
   }
+
+  function stopVoiceInput() {
+    intentionalStopRef.current = true
+    setListening(false)
+    try {
+      recognitionRef.current?.stop()
+    } catch (error) {
+      if (error.name !== 'InvalidStateError') {
+        console.error('Unable to stop landing-page speech recognition:', error)
+      }
+    }
+  }
+
+  function toggleVoiceInput() {
+    if (recognitionRef.current) {
+      stopVoiceInput()
+      return
+    }
+
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
+    if (!Recognition) {
+      setVoiceNotice('Speech recognition is not supported in this browser.')
+      return
+    }
+
+    let recognition
+    try {
+      recognition = new Recognition()
+      recognition.continuous = true
+      recognition.interimResults = true
+      recognition.lang = 'en-IN'
+      recognitionBaseRef.current = draft.trimEnd()
+      recognitionTextRef.current = ''
+      intentionalStopRef.current = false
+      recognitionRef.current = recognition
+
+      recognition.onstart = () => {
+        setVoiceNotice('')
+        setListening(true)
+      }
+      recognition.onresult = (event) => {
+        const finalParts = []
+        const interimParts = []
+        for (let index = 0; index < event.results.length; index += 1) {
+          const result = event.results[index]
+          const transcript = result[0]?.transcript?.trim()
+          if (!transcript) continue
+          if (result.isFinal) finalParts.push(transcript)
+          else interimParts.push(transcript)
+        }
+
+        recognitionTextRef.current = [...finalParts, ...interimParts].join(' ')
+        const base = recognitionBaseRef.current
+        const nextDraft = [base, recognitionTextRef.current].filter(Boolean).join(base ? ' ' : '')
+        setDraft(nextDraft)
+        if (textareaRef.current) {
+          textareaRef.current.style.height = 'auto'
+          textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 144)}px`
+          scheduleVisibilityCheckRef.current()
+        }
+      }
+      recognition.onerror = (event) => {
+        const messages = {
+          'not-allowed': 'Microphone permission was denied. Allow microphone access and try again.',
+          'service-not-allowed': 'Microphone permission was denied. Allow microphone access and try again.',
+          'audio-capture': 'No microphone is available. Check your microphone and try again.',
+          'no-speech': 'No speech was heard. Tap the microphone to try again.',
+          network: 'Speech recognition is temporarily unavailable. Try again.',
+        }
+        intentionalStopRef.current = true
+        setListening(false)
+        setVoiceNotice(messages[event.error] || 'Speech recognition stopped. You can try again.')
+        stopVoiceInput()
+      }
+      recognition.onend = () => {
+        if (recognitionRef.current !== recognition) return
+        recognitionRef.current = null
+        setListening(false)
+        if (!intentionalStopRef.current) {
+          setVoiceNotice('Voice input stopped. Tap the microphone to start again.')
+        }
+      }
+      recognition.start()
+    } catch (error) {
+      recognitionRef.current = null
+      setListening(false)
+      setVoiceNotice('Speech recognition could not start. Check microphone access and try again.')
+      console.error('Unable to start landing-page speech recognition:', error)
+    }
+  }
+
+  useEffect(() => () => {
+    intentionalStopRef.current = true
+    try {
+      recognitionRef.current?.stop()
+    } catch (error) {
+      if (error.name !== 'InvalidStateError') {
+        console.error('Unable to stop landing-page speech recognition:', error)
+      }
+    }
+    recognitionRef.current = null
+  }, [])
 
   return (
     <div className="landing-composer-slot">
@@ -172,17 +289,23 @@ function Composer({ onSend, attachments, onAttachmentsChange, textareaRef }) {
           )}
         </div>
         <button
-          className="landing-composer-icon landing-composer-mic"
+          className={`landing-composer-icon landing-composer-mic${listening ? ' is-listening' : ''}`}
           type="button"
-          aria-label="Voice input coming soon"
-          disabled
+          aria-label={listening ? 'Stop voice input' : 'Start voice input'}
+          aria-pressed={listening}
+          onClick={toggleVoiceInput}
         >
-          <Mic size={19} />
+          {listening ? <MicOff size={19} /> : <Mic size={19} />}
         </button>
         <button className="landing-composer-send" type="submit" disabled={!draft.trim() && !attachments.length} aria-label="Send message">
           <ArrowUp size={21} />
         </button>
       </form>
+      {(listening || voiceNotice) && (
+        <p className={`landing-composer-status${listening ? ' is-listening' : ''}`} role="status">
+          {listening ? 'Listening…' : voiceNotice}
+        </p>
+      )}
     </div>
   )
 }
@@ -723,6 +846,42 @@ function FinalCTA({ onStart }) {
 }
 
 function LandingFooter() {
+  const [visitorCount, setVisitorCount] = useState(null)
+  const visitorSessionIdRef = useRef(null)
+  const visitorCountLabel = visitorCount === null
+    ? `${VISITOR_COUNT_FALLBACK.toLocaleString()}+`
+    : visitorCount.toLocaleString()
+
+  useEffect(() => {
+    let cancelled = false
+    if (visitorSessionIdRef.current === null) {
+      visitorSessionIdRef.current = createVisitorSessionId()
+    }
+
+    fetch(`${LANDING_API_BASE}/visitors/visit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id: visitorSessionIdRef.current }),
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error(`Visitor count request failed (${response.status}).`)
+        return response.json()
+      })
+      .then(({ count }) => {
+        if (!Number.isSafeInteger(count) || count < 0) {
+          throw new Error('Visitor count response was invalid.')
+        }
+        if (!cancelled) setVisitorCount(count)
+      })
+      .catch((error) => {
+        console.warn('Unable to load landing-page visitor count:', error)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   return (
     <footer className="landing-footer">
       <div className="landing-container landing-footer-main">
@@ -731,7 +890,7 @@ function LandingFooter() {
         <div className="landing-footer-links"><strong>Your account</strong><a href="/sign-in">Log in</a><a href="/sign-up">Sign up</a><a href="https://github.com/sachinydv0002" target="_blank" rel="noreferrer"><Code2 size={14} /> GitHub <ArrowRight size={12} /></a></div>
         <a className="landing-back-top" href="#home" aria-label="Back to top"><ChevronDown size={17} /></a>
       </div>
-      <div className="landing-container landing-footer-bottom"><span>© {new Date().getFullYear()} Siva-AI</span><span>Made for curious minds.</span><span>Built with care <span className="footer-heart">♥</span></span></div>
+      <div className="landing-container landing-footer-bottom"><span>© {new Date().getFullYear()} Siva-AI</span><span className="landing-visitor-count" role="status" title={visitorCount === null ? 'Live visitor count is unavailable; showing the starting baseline.' : 'Unique landing-page sessions counted by Siva AI.'}>👥 {visitorCountLabel} visitors</span><span>Made for curious minds.</span><span>Built with care <span className="footer-heart">♥</span></span></div>
     </footer>
   )
 }
