@@ -104,6 +104,10 @@ A dedicated interview environment designed to feel closer to a real interview.
 - ▶️ Start interview
 - ⏹️ End interview
 - 💬 Conversational follow-up questions
+- 🗣️ Natural conversational opening before interview questions
+- 📝 Text that follows Siva's speech as it is spoken
+- 📊 AI-generated performance dashboard with answer-by-answer feedback
+- 💾 Saved interview reports and interview history
 - 📱 Responsive mobile interview layout
 
 ```text
@@ -123,6 +127,14 @@ A dedicated interview environment designed to feel closer to a real interview.
         │     🎤 Microphone        │
         └──────────────────────────┘
 ```
+
+---
+
+## 💬 Landing Page Feedback
+
+The landing page includes a feedback form for general feedback, bug reports, feature
+requests, Interview Mode feedback, and other comments. Submissions are stored privately
+in MongoDB; there is no public feedback-list endpoint.
 
 ---
 
@@ -410,9 +422,6 @@ Siva AI is actively evolving toward a complete AI workspace.
 ### 🔮 Next
 
 - 🧠 Advanced conversation intelligence
-- 📊 Interview performance dashboard
-- 🎯 Automated interview evaluation
-- 📈 Interview score tracking
 - 📚 Personalized study plans
 - 💻 Code execution playground
 - 🌐 Web search with citations

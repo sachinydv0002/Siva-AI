@@ -1,4 +1,6 @@
 import hashlib
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from fastapi import FastAPI
@@ -8,13 +10,27 @@ from pymongo.errors import DuplicateKeyError
 
 from database import (
     client,
+    interview_results_collection,
     visitor_counters_collection,
     visitor_sessions_collection,
 )
 
 from app.chat import router as chat_router
+from app.feedback import router as feedback_router
+from app.interview import router as interview_router
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
+    await interview_results_collection.create_index(
+        "guest_claim_expires_at",
+        expireAfterSeconds=0,
+        name="guest_interview_claim_expiry_ttl",
+    )
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 INITIAL_VISITOR_COUNT = 5670
 
 
@@ -38,6 +54,8 @@ app.add_middleware(
 )
 
 app.include_router(chat_router, prefix="/api")
+app.include_router(feedback_router, prefix="/api")
+app.include_router(interview_router, prefix="/api")
 
 
 @app.post("/api/visitors/visit")

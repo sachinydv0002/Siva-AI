@@ -944,83 +944,31 @@ export default function useInterviewVoice({
     discardRecognition()
 
     const language = getSpeechLanguage(cleanText)
-
-    const utterance =
-      new window.SpeechSynthesisUtterance(cleanText)
-
     const voice = selectSpeechVoice(language)
-
-    utterance.lang = language
-
-    if (voice) {
-      utterance.voice = voice
-    }
-
-    currentUtteranceRef.current = utterance
-
     setVoiceState('speaking')
 
-    utterance.onstart = () => {
-      if (
-        currentUtteranceRef.current !== utterance ||
-        endedRef.current
-      ) {
-        return
-      }
+    const chunks = cleanText
+      .match(/[^.!?]+[.!?]+|[^.!?]+$/g)
+      ?.flatMap((sentence) => {
+        const words = sentence.trim().split(/\s+/)
+        const parts = []
+        for (let index = 0; index < words.length; index += 10) {
+          parts.push(words.slice(index, index + 10).join(' '))
+        }
+        return parts
+      })
+      .filter(Boolean) || [cleanText]
+    const completedChunks = []
 
-      sivaSpeakingRef.current = true
-      setVoiceState('speaking')
-
-      /*
-       * SpeechRecognition itself is the microphone owner.
-       * Do not open a second getUserMedia stream here.
-       */
-    }
-
-    utterance.onboundary = (event) => {
-      if (
-        currentUtteranceRef.current !== utterance ||
-        endedRef.current ||
-        !Number.isFinite(event.charIndex)
-      ) {
-        return
-      }
-
-      const boundaryEnd = event.charLength > 0
-        ? event.charIndex + event.charLength
-        : (cleanText.indexOf(' ', event.charIndex) < 0
-          ? cleanText.length
-          : cleanText.indexOf(' ', event.charIndex))
-      const nextTranscript = cleanText.slice(0, boundaryEnd).trim()
-      setSpokenTranscript((current) =>
-        nextTranscript.length >= current.length ? nextTranscript : current,
-      )
-    }
-
-    utterance.onend = () => {
-      if (
-        currentUtteranceRef.current !== utterance
-      ) {
-        return
-      }
-
+    function finishSpeech() {
       currentUtteranceRef.current = null
       sivaSpeakingRef.current = false
       setSpokenTranscript(cleanText)
-
       stopBargeInMonitor()
 
-      if (
-        !sessionActiveRef.current ||
-        endedRef.current
-      ) {
-        return
-      }
+      if (!sessionActiveRef.current || endedRef.current) return
 
-      if (
-        microphoneEnabledRef.current &&
-        shouldListenRef.current
-      ) {
+      if (microphoneEnabledRef.current && shouldListenRef.current) {
         setVoiceState('settling')
         startListeningAfterTtsSettles()
       } else {
@@ -1028,32 +976,18 @@ export default function useInterviewVoice({
       }
     }
 
-    utterance.onerror = (event) => {
-      if (
-        currentUtteranceRef.current !== utterance
-      ) {
-        return
-      }
-
+    function handleSpeechError(event) {
       currentUtteranceRef.current = null
       sivaSpeakingRef.current = false
-
       stopBargeInMonitor()
 
-      if (
-        event.error !== 'canceled' &&
-        event.error !== 'interrupted'
-      ) {
+      if (event.error !== 'canceled' && event.error !== 'interrupted') {
         setNotice(
           'Siva could not play the spoken response. The text transcript is still available.'
         )
       }
 
-      if (
-        sessionActiveRef.current &&
-        !endedRef.current &&
-        microphoneEnabledRef.current
-      ) {
+      if (sessionActiveRef.current && !endedRef.current && microphoneEnabledRef.current) {
         setVoiceState('listening')
         startRecognitionRef.current()
       } else {
@@ -1061,34 +995,67 @@ export default function useInterviewVoice({
       }
     }
 
-    try {
-      window.speechSynthesis.speak(utterance)
-    } catch (error) {
-      currentUtteranceRef.current = null
-      sivaSpeakingRef.current = false
-
-      stopBargeInMonitor()
-
-      if (!isExpectedRecognitionError(error)) {
-        console.error(
-          'Unable to speak Interview Mode response:',
-          error
-        )
+    function speakChunk(index) {
+      if (index >= chunks.length) {
+        finishSpeech()
+        return
       }
 
-      setNotice(
-        'Siva could not play the spoken response. The text transcript is still available.'
-      )
+      const chunk = chunks[index]
+      const prefix = completedChunks.join(' ')
+      const utterance = new window.SpeechSynthesisUtterance(chunk)
+      utterance.lang = language
+      if (voice) utterance.voice = voice
+      currentUtteranceRef.current = utterance
 
-      if (
-        microphoneEnabledRef.current &&
-        sessionActiveRef.current
-      ) {
-        startRecognitionRef.current()
-      } else {
-        setVoiceState('idle')
+      utterance.onstart = () => {
+        if (currentUtteranceRef.current !== utterance || endedRef.current) return
+        sivaSpeakingRef.current = true
+        setVoiceState('speaking')
+        const initialWords = chunk.split(/\s+/).slice(0, 4).join(' ')
+        setSpokenTranscript([prefix, initialWords].filter(Boolean).join(' '))
+      }
+
+      utterance.onboundary = (event) => {
+        if (
+          currentUtteranceRef.current !== utterance ||
+          endedRef.current ||
+          !Number.isFinite(event.charIndex)
+        ) return
+
+        const nextSpace = chunk.indexOf(' ', event.charIndex)
+        const boundaryEnd = event.charLength > 0
+          ? event.charIndex + event.charLength
+          : nextSpace < 0 ? chunk.length : nextSpace
+        const spokenPart = chunk.slice(0, boundaryEnd).trim()
+        if (!spokenPart) return
+        setSpokenTranscript([prefix, spokenPart].filter(Boolean).join(' '))
+      }
+
+      utterance.onend = () => {
+        if (currentUtteranceRef.current !== utterance) return
+        completedChunks.push(chunk)
+        setSpokenTranscript(completedChunks.join(' '))
+        currentUtteranceRef.current = null
+        speakChunk(index + 1)
+      }
+
+      utterance.onerror = (event) => {
+        if (currentUtteranceRef.current !== utterance) return
+        handleSpeechError(event)
+      }
+
+      try {
+        window.speechSynthesis.speak(utterance)
+      } catch (error) {
+        if (!isExpectedRecognitionError(error)) {
+          console.error('Unable to speak Interview Mode response:', error)
+        }
+        handleSpeechError({ error: 'synthesis-failed' })
       }
     }
+
+    speakChunk(0)
   }
 
   function beginVoiceSession() {
@@ -1205,6 +1172,25 @@ export default function useInterviewVoice({
     } else {
       startRecognitionRef.current()
     }
+  }
+
+  function pauseMicrophoneForTextInput() {
+    if (!microphoneEnabledRef.current) return false
+
+    setMicrophoneState(false)
+    shouldListenRef.current = false
+    candidateSpeakingRef.current = false
+    speechEndedRef.current = false
+    finalTranscriptRef.current = ''
+    interimTranscriptRef.current = ''
+    clearSpeechTimers()
+    setPartialTranscript('')
+
+    if (!sivaSpeakingRef.current) setVoiceState('idle')
+
+    discardRecognition()
+    releaseMicrophoneCapture()
+    return true
   }
 
   function toggleSpeaker() {
@@ -1391,6 +1377,7 @@ export default function useInterviewVoice({
     beginVoiceSession,
     enableMicrophone,
     toggleMicrophone,
+    pauseMicrophoneForTextInput,
     toggleSpeaker,
     speakResponse,
     startListening: startRecognition,

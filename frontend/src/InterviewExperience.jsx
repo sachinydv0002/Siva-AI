@@ -1,3 +1,4 @@
+import { useAuth } from '@clerk/react'
 import { useEffect, useRef, useState } from 'react'
 import {
   Camera,
@@ -9,7 +10,60 @@ import {
   VolumeX,
 } from 'lucide-react'
 import useInterviewVoice from './useInterviewVoice.js'
+import InterviewDashboard from './InterviewDashboard.jsx'
 import './InterviewExperience.css'
+
+const API_BASE = `${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/api`
+const INTERVIEW_STORAGE_KEY = 'siva-ai-interview-reports-v1'
+const INTERVIEW_CONTEXT_PREFIX = 'siva-ai-interview-context-v1:'
+const GUEST_CLAIM_TOKEN_PREFIX = 'siva-ai-interview-claim-v1:'
+
+function saveGuestClaimToken(interviewId, token) {
+  try {
+    window.sessionStorage.setItem(`${GUEST_CLAIM_TOKEN_PREFIX}${interviewId}`, token)
+  } catch (error) {
+    console.error('Unable to retain the secure interview claim token for this browser session:', error)
+  }
+}
+
+function clearGuestReports() {
+  try {
+    window.localStorage.removeItem(INTERVIEW_STORAGE_KEY)
+  } catch (error) {
+    console.error('Unable to clear locally saved guest interview reports:', error)
+  }
+}
+
+function getInterviewContext(chatId, messages) {
+  try {
+    const stored = chatId
+      ? JSON.parse(window.localStorage.getItem(`${INTERVIEW_CONTEXT_PREFIX}${chatId}`) || 'null')
+      : null
+    const setupPrompt = messages.find((item) =>
+      item.sender === 'user' && /^Start a .+ interview for a .+ candidate applying for .+\.$/i.test(item.text || ''),
+    )?.text
+    const roleFromPrompt = setupPrompt?.match(/candidate applying for (.+)\.$/i)?.[1]?.trim()
+    return {
+      role: stored?.role || roleFromPrompt || '',
+      startedAt: Number(stored?.startedAt) || 0,
+    }
+  } catch (error) {
+    console.error('Unable to read interview setup details:', error)
+    return { role: '', startedAt: 0 }
+  }
+}
+
+function saveInterviewContext(chatId, role, startedAt) {
+  if (!chatId) return
+  try {
+    window.localStorage.setItem(
+      `${INTERVIEW_CONTEXT_PREFIX}${chatId}`,
+      JSON.stringify({ role, startedAt }),
+    )
+  } catch (error) {
+    console.error('Unable to save interview setup details:', error)
+  }
+}
 
 function InterviewAvatar({ state, size = 'large' }) {
   return (
@@ -30,12 +84,19 @@ function InterviewAvatar({ state, size = 'large' }) {
   )
 }
 
-export default function InterviewExperience({ messages, isStreaming, onSendMessage, onVoiceStateChange, interviewVoiceState }) {
+export default function InterviewExperience({ chatId, messages, isStreaming, onSendMessage, onVoiceStateChange, onTextInputMicControl, onOpenInterviewResult, interviewVoiceState }) {
+  const { getToken, isSignedIn } = useAuth()
   const [started, setStarted] = useState(false)
   const [ended, setEnded] = useState(false)
   const [screen, setScreen] = useState('welcome')
   const [cameraEnabled, setCameraEnabled] = useState(false)
   const [starting, setStarting] = useState(false)
+  const [interviewReport, setInterviewReport] = useState(null)
+  const [interviewHistory, setInterviewHistory] = useState([])
+  const [showHistory, setShowHistory] = useState(false)
+  const [analysisLoading, setAnalysisLoading] = useState(false)
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [analysisError, setAnalysisError] = useState('')
   const [setup, setSetup] = useState({
     targetRole: '',
     experienceLevel: '',
@@ -47,6 +108,9 @@ export default function InterviewExperience({ messages, isStreaming, onSendMessa
   const startingRef = useRef(false)
   const startGenerationRef = useRef(0)
   const mountedRef = useRef(false)
+  const analysisInProgressRef = useRef(false)
+  const interviewRoleRef = useRef('')
+  const interviewStartedAtRef = useRef(0)
   function sendInterviewMessage(...args) {
     setVoiceState('processing')
     return onSendMessage(...args)
@@ -64,6 +128,7 @@ export default function InterviewExperience({ messages, isStreaming, onSendMessa
     beginVoiceSession,
     enableMicrophone,
     toggleMicrophone,
+    pauseMicrophoneForTextInput,
     toggleSpeaker,
     speakResponse,
     startListening,
@@ -71,8 +136,18 @@ export default function InterviewExperience({ messages, isStreaming, onSendMessa
   } = useInterviewVoice({ messages, isStreaming, onSendMessage: sendInterviewMessage })
 
   useEffect(() => {
+    onTextInputMicControl?.(pauseMicrophoneForTextInput)
+    return () => onTextInputMicControl?.(null)
+  }, [onTextInputMicControl, pauseMicrophoneForTextInput])
+
+  useEffect(() => {
     if (!isStreaming) onVoiceStateChange?.(voiceState)
   }, [isStreaming, onVoiceStateChange, voiceState])
+
+  useEffect(() => {
+    if (isSignedIn) return
+    clearGuestReports()
+  }, [isSignedIn])
 
   useEffect(() => {
     if (cameraEnabled && videoRef.current && cameraStreamRef.current) {
@@ -90,6 +165,47 @@ export default function InterviewExperience({ messages, isStreaming, onSendMessa
       cameraStreamRef.current = null
     }
   }, [])
+
+  useEffect(() => {
+    const context = getInterviewContext(chatId, messages)
+    if (context.role) interviewRoleRef.current = context.role
+    if (context.startedAt) interviewStartedAtRef.current = context.startedAt
+  }, [chatId, messages])
+
+  useEffect(() => {
+    let active = true
+    async function loadInterviewHistory() {
+      setHistoryLoading(true)
+      try {
+        let history
+        if (isSignedIn) {
+          const token = await getToken()
+          const response = await fetch(`${API_BASE}/interviews`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          })
+          if (!response.ok) {
+            const details = await response.text()
+            throw new Error(`Interview history request failed (${response.status}): ${details}`)
+          }
+          const result = await response.json()
+          history = Array.isArray(result.interviews) ? result.interviews : []
+        } else history = []
+        if (!active) return
+        setInterviewHistory(history)
+        const currentReport = history.find((item) => item.chat_id === chatId)
+        if (currentReport) setInterviewReport(currentReport)
+        else if (isSignedIn) setInterviewReport(null)
+      } catch (error) {
+        console.error('Unable to load interview history:', error)
+        if (active) setAnalysisError('Saved interview history could not be loaded.')
+      } finally {
+        if (active) setHistoryLoading(false)
+      }
+    }
+
+    loadInterviewHistory()
+    return () => { active = false }
+  }, [chatId, getToken, isSignedIn])
 
   async function requestCamera(startGeneration) {
     const isCurrentStart = () => startGeneration === undefined || startGeneration === startGenerationRef.current
@@ -121,6 +237,17 @@ export default function InterviewExperience({ messages, isStreaming, onSendMessa
 
   async function startInterview(isNewInterview = false) {
     if (startingRef.current || isStreaming) return
+    setInterviewReport(null)
+    setShowHistory(false)
+    setAnalysisError('')
+    if (isNewInterview) {
+      interviewRoleRef.current = setup.targetRole.trim()
+      interviewStartedAtRef.current = Date.now()
+      saveInterviewContext(chatId, interviewRoleRef.current, interviewStartedAtRef.current)
+    } else if (!interviewStartedAtRef.current) {
+      interviewStartedAtRef.current = Date.now()
+      saveInterviewContext(chatId, interviewRoleRef.current || setup.targetRole.trim(), interviewStartedAtRef.current)
+    }
     const startGeneration = ++startGenerationRef.current
     startingRef.current = true
     setStarting(true)
@@ -168,7 +295,65 @@ export default function InterviewExperience({ messages, isStreaming, onSendMessa
     await requestCamera()
   }
 
-  function endInterview() {
+  async function generateInterviewReport() {
+    if (analysisInProgressRef.current) return
+    analysisInProgressRef.current = true
+    setAnalysisLoading(true)
+    setAnalysisError('')
+    try {
+      const token = isSignedIn ? await getToken() : null
+      const transcript = messages
+        .filter((item) => (item.sender === 'user' || item.sender === 'ai') && typeof item.text === 'string')
+        .filter((item) => !/^Start a .+ interview for a .+ candidate applying for .+\.$/i.test(item.text.trim()))
+        .map(({ sender, text }) => ({ sender, text: text.slice(0, 100000) }))
+      const startedAt = interviewStartedAtRef.current || Date.now()
+      const response = await fetch(`${API_BASE}/interviews/analyze`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          chat_id: chatId,
+          role: interviewRoleRef.current || 'General interview',
+          duration_seconds: Math.max(0, Math.floor((Date.now() - startedAt) / 1000)),
+          messages: transcript,
+        }),
+      })
+      if (!response.ok) {
+        let detail = ''
+        try {
+          const result = await response.json()
+          detail = typeof result.detail === 'string' ? result.detail : ''
+        } catch {
+          detail = ''
+        }
+        throw new Error(detail || `Interview analysis failed (${response.status}).`)
+      }
+
+      const result = await response.json()
+      const { claim_token: claimToken, ...report } = result
+      if (!isSignedIn && report.id && claimToken) saveGuestClaimToken(report.id, claimToken)
+      setInterviewReport(report)
+      if (report.id) onOpenInterviewResult?.(report.id)
+      if (isSignedIn) {
+        setInterviewHistory((current) => [
+          report,
+          ...current.filter((item) => item.chat_id !== chatId),
+        ])
+      }
+    } catch (error) {
+      console.error('Unable to generate interview performance report:', error)
+      setAnalysisError(error.message || 'Interview analysis failed. Please try again.')
+    } finally {
+      analysisInProgressRef.current = false
+      setAnalysisLoading(false)
+    }
+  }
+
+  async function endInterview() {
+    if (isStreaming || analysisInProgressRef.current) return
     startGenerationRef.current += 1
     startingRef.current = false
     setStarting(false)
@@ -180,6 +365,7 @@ export default function InterviewExperience({ messages, isStreaming, onSendMessa
     setStarted(false)
     setEnded(true)
     setNotice('')
+    await generateInterviewReport()
   }
 
   const effectiveVoiceState = ended
@@ -206,6 +392,42 @@ export default function InterviewExperience({ messages, isStreaming, onSendMessa
     ? partialTranscript
     : partialTranscript || latestCandidateMessage?.text?.trim() || ''
 
+  if (interviewReport && !started && !showHistory) {
+    return (
+      <InterviewDashboard
+        report={interviewReport}
+        notice={analysisError}
+        onBack={() => {
+          setInterviewReport(null)
+          setEnded(false)
+          setShowHistory(false)
+        }}
+        onOpenHistory={() => {
+          setInterviewReport(null)
+          setShowHistory(true)
+        }}
+      />
+    )
+  }
+
+  if (showHistory) {
+    return (
+      <InterviewDashboard
+        history={interviewHistory}
+        historyLoading={historyLoading}
+        notice={analysisError}
+        onBack={() => {
+          setShowHistory(false)
+          setScreen('welcome')
+        }}
+        onSelectReport={(report) => {
+          setInterviewReport(report)
+          setShowHistory(false)
+        }}
+      />
+    )
+  }
+
   if (!started && !ended && !hasInterviewMessages) {
     if (screen === 'welcome') {
       return (
@@ -227,6 +449,9 @@ export default function InterviewExperience({ messages, isStreaming, onSendMessa
             </ul>
             <button type="button" className="interview-start-button" onClick={() => setScreen('setup')}>
               Start Interview
+            </button>
+            <button type="button" className="interview-back-button interview-history-link" onClick={() => setShowHistory(true)}>
+              Interview history
             </button>
           </div>
         </section>
@@ -382,14 +607,22 @@ export default function InterviewExperience({ messages, isStreaming, onSendMessa
             <button type="button" className={speakerEnabled ? 'is-enabled' : ''} onClick={toggleSpeaker} aria-label={speakerEnabled ? 'Turn speaker off' : 'Turn speaker on'} aria-pressed={speakerEnabled}>
               {speakerEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
             </button>
-            <button type="button" className="interview-end-button" onClick={endInterview} aria-label="End interview">
-              <PhoneOff size={17} /><span>End</span>
+            <button type="button" className="interview-end-button" onClick={endInterview} disabled={isStreaming || analysisLoading} aria-label="End interview">
+              <PhoneOff size={17} /><span>{analysisLoading ? 'Analyzing…' : 'End'}</span>
             </button>
           </div>
         ) : ended ? (
           <div className="interview-end-state" role="status">
             <h2>Interview ended</h2>
-            <p>Your transcript is saved with this interview.</p>
+            <p>{analysisLoading ? 'Generating your performance dashboard…' : analysisError || 'Your transcript is saved with this interview.'}</p>
+            {analysisError && !interviewReport && (
+              <button type="button" className="interview-back-button" onClick={generateInterviewReport} disabled={analysisLoading}>
+                Try analysis again
+              </button>
+            )}
+            <button type="button" className="interview-back-button interview-history-link" onClick={() => setShowHistory(true)}>
+              Interview history
+            </button>
             <button type="button" className="interview-start-button interview-resume-button" onClick={() => startInterview()} disabled={isStreaming || starting}>
               {starting ? 'Preparing interview…' : 'Resume Interview'}
             </button>

@@ -27,6 +27,8 @@ import {
 import './LandingPage.css'
 import AccountMenu from './AccountMenu.jsx'
 import AttachmentPicker from './AttachmentPicker.jsx'
+import FeedbackForm from './FeedbackForm.jsx'
+import useSpeechInput from './useSpeechInput.js'
 
 const highlights = [
   { Icon: Sparkles, title: 'AI powered', detail: 'Google Gemini integration' },
@@ -80,14 +82,19 @@ function BrandMark({ compact = false }) {
 function Composer({ onSend, attachments, onAttachmentsChange, textareaRef }) {
   const [draft, setDraft] = useState('')
   const [suggestionIndex, setSuggestionIndex] = useState(0)
-  const [listening, setListening] = useState(false)
-  const [voiceNotice, setVoiceNotice] = useState('')
   const composerRef = useRef(null)
   const scheduleVisibilityCheckRef = useRef(() => {})
-  const recognitionRef = useRef(null)
-  const recognitionBaseRef = useRef('')
-  const recognitionTextRef = useRef('')
-  const intentionalStopRef = useRef(false)
+  const speechInput = useSpeechInput({
+    value: draft,
+    onChange: (text) => {
+      setDraft(text)
+      if (textareaRef.current) {
+        textareaRef.current.style.height = 'auto'
+        textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 144)}px`
+        scheduleVisibilityCheckRef.current()
+      }
+    },
+  })
 
   useEffect(() => {
     if (draft) return undefined
@@ -152,106 +159,8 @@ function Composer({ onSend, attachments, onAttachmentsChange, textareaRef }) {
   }
 
   function stopVoiceInput() {
-    intentionalStopRef.current = true
-    setListening(false)
-    try {
-      recognitionRef.current?.stop()
-    } catch (error) {
-      if (error.name !== 'InvalidStateError') {
-        console.error('Unable to stop landing-page speech recognition:', error)
-      }
-    }
+    speechInput.stopListening()
   }
-
-  function toggleVoiceInput() {
-    if (recognitionRef.current) {
-      stopVoiceInput()
-      return
-    }
-
-    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
-    if (!Recognition) {
-      setVoiceNotice('Speech recognition is not supported in this browser.')
-      return
-    }
-
-    let recognition
-    try {
-      recognition = new Recognition()
-      recognition.continuous = true
-      recognition.interimResults = true
-      recognition.lang = 'en-IN'
-      recognitionBaseRef.current = draft.trimEnd()
-      recognitionTextRef.current = ''
-      intentionalStopRef.current = false
-      recognitionRef.current = recognition
-
-      recognition.onstart = () => {
-        setVoiceNotice('')
-        setListening(true)
-      }
-      recognition.onresult = (event) => {
-        const finalParts = []
-        const interimParts = []
-        for (let index = 0; index < event.results.length; index += 1) {
-          const result = event.results[index]
-          const transcript = result[0]?.transcript?.trim()
-          if (!transcript) continue
-          if (result.isFinal) finalParts.push(transcript)
-          else interimParts.push(transcript)
-        }
-
-        recognitionTextRef.current = [...finalParts, ...interimParts].join(' ')
-        const base = recognitionBaseRef.current
-        const nextDraft = [base, recognitionTextRef.current].filter(Boolean).join(base ? ' ' : '')
-        setDraft(nextDraft)
-        if (textareaRef.current) {
-          textareaRef.current.style.height = 'auto'
-          textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 144)}px`
-          scheduleVisibilityCheckRef.current()
-        }
-      }
-      recognition.onerror = (event) => {
-        const messages = {
-          'not-allowed': 'Microphone permission was denied. Allow microphone access and try again.',
-          'service-not-allowed': 'Microphone permission was denied. Allow microphone access and try again.',
-          'audio-capture': 'No microphone is available. Check your microphone and try again.',
-          'no-speech': 'No speech was heard. Tap the microphone to try again.',
-          network: 'Speech recognition is temporarily unavailable. Try again.',
-        }
-        intentionalStopRef.current = true
-        setListening(false)
-        setVoiceNotice(messages[event.error] || 'Speech recognition stopped. You can try again.')
-        stopVoiceInput()
-      }
-      recognition.onend = () => {
-        if (recognitionRef.current !== recognition) return
-        recognitionRef.current = null
-        setListening(false)
-        if (!intentionalStopRef.current) {
-          setVoiceNotice('Voice input stopped. Tap the microphone to start again.')
-        }
-      }
-      recognition.start()
-    } catch (error) {
-      recognitionRef.current = null
-      setListening(false)
-      setVoiceNotice('Speech recognition could not start. Check microphone access and try again.')
-      console.error('Unable to start landing-page speech recognition:', error)
-    }
-  }
-
-  useEffect(() => () => {
-    intentionalStopRef.current = true
-    try {
-      recognitionRef.current?.stop()
-    } catch (error) {
-      if (error.name !== 'InvalidStateError') {
-        console.error('Unable to stop landing-page speech recognition:', error)
-      }
-    }
-    recognitionRef.current = null
-  }, [])
 
   return (
     <div className="landing-composer-slot">
@@ -289,21 +198,21 @@ function Composer({ onSend, attachments, onAttachmentsChange, textareaRef }) {
           )}
         </div>
         <button
-          className={`landing-composer-icon landing-composer-mic${listening ? ' is-listening' : ''}`}
+          className={`landing-composer-icon landing-composer-mic${speechInput.listening ? ' is-listening' : ''}`}
           type="button"
-          aria-label={listening ? 'Stop voice input' : 'Start voice input'}
-          aria-pressed={listening}
-          onClick={toggleVoiceInput}
+          aria-label={speechInput.listening ? 'Stop voice input' : 'Start voice input'}
+          aria-pressed={speechInput.listening}
+          onClick={speechInput.toggleListening}
         >
-          {listening ? <MicOff size={19} /> : <Mic size={19} />}
+          {speechInput.listening ? <MicOff size={19} /> : <Mic size={19} />}
         </button>
         <button className="landing-composer-send" type="submit" disabled={!draft.trim() && !attachments.length} aria-label="Send message">
           <ArrowUp size={21} />
         </button>
       </form>
-      {(listening || voiceNotice) && (
-        <p className={`landing-composer-status${listening ? ' is-listening' : ''}`} role="status">
-          {listening ? 'Listening…' : voiceNotice}
+      {(speechInput.listening || speechInput.notice) && (
+        <p className={`landing-composer-status${speechInput.listening ? ' is-listening' : ''}`} role="status">
+          {speechInput.listening ? 'Listening…' : speechInput.notice}
         </p>
       )}
     </div>
@@ -886,7 +795,7 @@ function LandingFooter() {
     <footer className="landing-footer">
       <div className="landing-container landing-footer-main">
         <div className="landing-footer-brand"><BrandMark /><p>AI assistance for learning, coding<br />and interview preparation.</p></div>
-        <div className="landing-footer-links"><strong>Explore</strong><a href="#home">Home</a><a href="#features">Features</a><a href="#interview">Interview Mode</a><a href="#how-it-works">How it works</a></div>
+        <div className="landing-footer-links"><strong>Explore</strong><a href="#home">Home</a><a href="#features">Features</a><a href="#interview">Interview Mode</a><a href="#how-it-works">How it works</a><a href="#feedback">Feedback</a></div>
         <div className="landing-footer-links"><strong>Your account</strong><a href="/sign-in">Log in</a><a href="/sign-up">Sign up</a><a href="https://github.com/sachinydv0002" target="_blank" rel="noreferrer"><Code2 size={14} /> GitHub <ArrowRight size={12} /></a></div>
         <a className="landing-back-top" href="#home" aria-label="Back to top"><ChevronDown size={17} /></a>
       </div>
@@ -916,7 +825,7 @@ export default function LandingPage({
   const composerTextareaRef = useRef(null)
   const focusComposerFromPage = (event) => {
     if (window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) return
-    if (event.target.closest?.('button, a, input, textarea, select, summary, [role], [tabindex], article, header, nav, .landing-account-popover')) {
+    if (event.target.closest?.('button, a, input, textarea, select, summary, label, form, [role], [tabindex], article, header, nav, .landing-account-popover')) {
       return
     }
     composerTextareaRef.current?.focus({ preventScroll: true })
@@ -957,6 +866,9 @@ export default function LandingPage({
         <DemoSection />
         <PrivacySection />
         <WhySivaSection />
+        <section className="landing-section landing-feedback" id="feedback">
+          <div className="landing-container"><FeedbackForm /></div>
+        </section>
         <FreeSection onStart={onStart} />
         <FinalCTA onStart={onStart} />
       </main>

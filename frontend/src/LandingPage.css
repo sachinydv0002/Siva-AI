@@ -697,3 +697,9 @@
   outline: none !important;
   box-shadow: none !important;
 }
+
+.landing-section.landing-feedback { padding-top: 55px; padding-bottom: 62px; }
+
+@media (max-width: 700px) {
+  .landing-section.landing-feedback { padding-top: 43px; padding-bottom: 48px; }
+}

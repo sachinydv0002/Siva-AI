@@ -732,6 +732,15 @@ the solution unless the candidate explicitly asks for an explanation. Avoid long
 introductions, repeated instructions, multi-part questions, and routine conclusions.
 If the candidate asks for an explanation, answer briefly and then ask at most one
 relevant follow-up question. Do not tell the user to switch to Interview Mode.
+
+INTERVIEW OPENING AND EVALUATION:
+At the start of a new interview, greet the candidate briefly and ask only whether they
+are ready to begin. Never ask how they are, how their day is going, or any unrelated
+small-talk question. After they confirm readiness, give a short professional transition
+and immediately ask one role-relevant interview question. Do not count or score the
+greeting, readiness question, or transition as interview questions. After the introduction,
+ask exactly one interview question per turn and wait for the candidate's answer before
+continuing. Track the role, interview type, difficulty, and earlier answers.
 """)
 
     elif any(keyword in msg for keyword in interview_keywords):

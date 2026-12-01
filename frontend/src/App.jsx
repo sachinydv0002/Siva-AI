@@ -34,6 +34,7 @@ import {
   MoreHorizontal,
   RotateCcw,
   Mic,
+  MicOff,
 } from 'lucide-react'
 import './App.css'
 import './AccountMenu.css'
@@ -41,7 +42,9 @@ import LandingPage from './LandingPage.jsx'
 import AccountMenu from './AccountMenu.jsx'
 import AttachmentPicker from './AttachmentPicker.jsx'
 import InterviewExperience from './InterviewExperience.jsx'
+import InterviewResultPage from './InterviewResultPage.jsx'
 import { createAttachmentPreview, formatAttachmentSize } from './attachmentUtils.js'
+import useSpeechInput from './useSpeechInput.js'
 
 
 function TrishulMark({ size = 23 }) {
@@ -59,6 +62,12 @@ function TrishulMark({ size = 23 }) {
 const API_BASE = `${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/api`
 const API_URL = `${API_BASE}/chat/stream`
 const SIDEBAR_STORAGE_KEY = 'siva-ai-nav-expanded-v2'
+const INTERVIEW_RESULT_PATH = /^\/interview\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i
+
+function getSafeInterviewReturnPath(value) {
+  const match = typeof value === 'string' ? value.match(INTERVIEW_RESULT_PATH) : null
+  return match ? `/interview/${match[1]}` : '/'
+}
 
 
 async function historyRequest(path, options = {}, getToken = null) {
@@ -257,6 +266,20 @@ function WorkspaceApp({ pathname, navigate }) {
   const [chatMenuPosition, setChatMenuPosition] = useState({ top: 0, right: 12 })
 
   const textareaRef = useRef(null)
+  const interviewTextInputMicControlRef = useRef(null)
+  const registerInterviewTextInputMicControl = useCallback((control) => {
+    interviewTextInputMicControlRef.current = control
+  }, [])
+  const speechInput = useSpeechInput({
+    value: message,
+    onChange: (text) => {
+      setMessage(text)
+      if (textareaRef.current) {
+        textareaRef.current.style.height = '26px'
+        textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 150)}px`
+      }
+    },
+  })
   const mobileKeyboardOpenRef = useRef(false)
   const keyboardBaselineHeightRef = useRef(0)
   const viewportUpdateHandlerRef = useRef(null)
@@ -1030,6 +1053,7 @@ function WorkspaceApp({ pathname, navigate }) {
   }, [handleSelectChat])
 
   async function sendMessage(textOverride, modeOverride, attachmentOverride, { focusComposer = true, hideUserMessage = false } = {}) {
+    speechInput.stopListening()
     const userMessage = (
       typeof textOverride === 'string' ? textOverride : message
     ).trim()
@@ -1220,6 +1244,17 @@ shouldAutoScrollRef.current =
       }
       if (focusComposer) window.requestAnimationFrame(() => textareaRef.current?.focus())
     }
+  }
+
+  function toggleComposerMicrophone() {
+    if (activeView === 'interview' && !speechInput.listening) {
+      const pausedInterviewMic = interviewTextInputMicControlRef.current?.()
+      if (pausedInterviewMic) {
+        window.setTimeout(() => speechInput.startListening(), 250)
+        return
+      }
+    }
+    speechInput.toggleListening()
   }
 
   function cancelMessageEdit() {
@@ -1691,11 +1726,14 @@ shouldAutoScrollRef.current =
             <div className={`messages-content ${messages.length === 0 ? 'welcome-content' : ''} ${activeView === 'interview' ? 'interview-content' : ''}`}>
               {activeView === 'interview' && (
                 <InterviewExperience
-                  key={activeChat?.id}
+                  key={`${activeChat?.id}-${isSignedIn ? user?.id || 'signed-in' : 'guest'}`}
+                  chatId={activeChat?.id}
                   messages={messages}
                   isStreaming={isStreaming}
                   onSendMessage={sendMessage}
+                  onOpenInterviewResult={(reportId) => navigate(`/interview/${encodeURIComponent(reportId)}`, { replace: true })}
                   onVoiceStateChange={setInterviewVoiceState}
+                  onTextInputMicControl={registerInterviewTextInputMicControl}
                   interviewVoiceState={interviewVoiceState}
                 />
               )}
@@ -1924,11 +1962,13 @@ shouldAutoScrollRef.current =
             />
             <button
             type="button"
-            className="composer-mic-button"
-            aria-label="Voice input coming soon"
-            disabled
+            className={`composer-mic-button${speechInput.listening ? ' is-listening' : ''}`}
+            aria-label={speechInput.listening ? 'Stop voice input' : 'Start voice input'}
+            aria-pressed={speechInput.listening}
+            disabled={isStreaming || (activeView === 'interview' && ['speaking', 'settling'].includes(interviewVoiceState))}
+            onClick={toggleComposerMicrophone}
             >
-            <Mic size={18} />
+            {speechInput.listening ? <MicOff size={18} /> : <Mic size={18} />}
             </button>
             {isStreaming ? (
               <button
@@ -1952,6 +1992,11 @@ shouldAutoScrollRef.current =
               </button>
             )}
           </form>
+          {(speechInput.listening || speechInput.notice) && (
+            <p className={`composer-voice-status${speechInput.listening ? ' is-listening' : ''}`} role="status">
+              {speechInput.listening ? 'Listening…' : speechInput.notice}
+            </p>
+          )}
         </section>
       </main>
 
@@ -2095,16 +2140,31 @@ function App() {
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
 
+  const reportMatch = path.match(INTERVIEW_RESULT_PATH)
+  if (reportMatch) {
+    return (
+      <InterviewResultPage
+        interviewId={reportMatch[1]}
+        onBack={() => navigate('/interview')}
+      />
+    )
+  }
+
   if (path.startsWith('/sign-in')) {
+    const returnPath = getSafeInterviewReturnPath(new URLSearchParams(window.location.search).get('redirect_url'))
+    const signUpUrl = returnPath === '/'
+      ? '/sign-up'
+      : `/sign-up?redirect_url=${encodeURIComponent(returnPath)}`
     return (
       <div className="siva-auth-page">
         <div className="siva-auth-stack">
           <SignIn
             routing="hash"
             oauthFlow="redirect"
-            signUpUrl="/sign-up"
-            fallbackRedirectUrl="/"
-            signUpFallbackRedirectUrl="/"
+            forceRedirectUrl={returnPath}
+            fallbackRedirectUrl={returnPath}
+            signUpUrl={signUpUrl}
+            signUpFallbackRedirectUrl={returnPath}
             appearance={{
               variables: {
                 colorPrimary: '#f58f7c',
@@ -2127,7 +2187,7 @@ function App() {
             }}
           />
           <p className="siva-auth-switch">
-            Don’t have an account? <a href="/sign-up">Sign up</a>
+            Don’t have an account? <a href={signUpUrl}>Sign up</a>
           </p>
         </div>
       </div>
@@ -2135,15 +2195,20 @@ function App() {
   }
 
   if (path.startsWith('/sign-up')) {
+    const returnPath = getSafeInterviewReturnPath(new URLSearchParams(window.location.search).get('redirect_url'))
+    const signInUrl = returnPath === '/'
+      ? '/sign-in'
+      : `/sign-in?redirect_url=${encodeURIComponent(returnPath)}`
     return (
       <div className="siva-auth-page">
         <div className="siva-auth-stack">
           <SignUp
             routing="hash"
             oauthFlow="redirect"
-            signInUrl="/sign-in"
-            fallbackRedirectUrl="/"
-            signInFallbackRedirectUrl="/"
+            forceRedirectUrl={returnPath}
+            fallbackRedirectUrl={returnPath}
+            signInUrl={signInUrl}
+            signInFallbackRedirectUrl={returnPath}
             appearance={{
               variables: {
                 colorPrimary: '#f58f7c',
@@ -2166,7 +2231,7 @@ function App() {
             }}
           />
           <p className="siva-auth-switch">
-            Already have an account? <a href="/sign-in">Sign in</a>
+            Already have an account? <a href={signInUrl}>Sign in</a>
           </p>
         </div>
       </div>

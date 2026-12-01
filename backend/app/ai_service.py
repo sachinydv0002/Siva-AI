@@ -70,6 +70,26 @@ def get_ai_response(
     return ""
 
 
+def get_ai_json_response(message: str) -> str:
+    for attempt in range(MAX_RETRIES):
+        try:
+            response = client.models.generate_content(
+                model=MODEL_NAME,
+                contents=message,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                ),
+            )
+            return response.text or ""
+        except APIError as exc:
+            if exc.code == 429 and attempt < MAX_RETRIES - 1:
+                time.sleep((2 ** attempt) * 0.5)
+                continue
+            raise
+
+    return ""
+
+
 def stream_ai_response(
     message: str,
     attachments: list[ProcessedAttachment] | None = None,

@@ -199,6 +199,9 @@
   cursor: pointer;
 }
 
+.interview-history-link { margin-top: 9px; }
+.interview-controls .interview-end-button:disabled { opacity: .6; cursor: wait; }
+
 .interview-notice {
   flex: 0 0 auto;
   max-width: min(100%, 680px);
@@ -600,6 +603,7 @@
   .interview-preparation-list { gap: 7px; margin-bottom: 16px; }
   .interview-preparation-list li { font-size: 10px; }
   .interview-welcome-copy > .interview-start-button { width: 100%; }
+  .interview-welcome-copy > .interview-history-link { width: 100%; }
   .interview-setup-screen { align-items: flex-start; padding: 12px 6px; }
   .interview-setup-screen .interview-welcome-copy > p { margin: 7px 0 17px; }
   .interview-setup-form { gap: 12px; }
