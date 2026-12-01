@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -17,7 +18,8 @@ from database import chats_collection, interview_results_collection
 
 router = APIRouter()
 GUEST_CLAIM_COOKIE_PREFIX = "siva_interview_claim_"
-GUEST_CLAIM_TTL = timedelta(hours=24)
+GUEST_CLAIM_TTL = timedelta(minutes=20)
+logger = logging.getLogger(__name__)
 
 
 def utc_now():
@@ -201,6 +203,7 @@ Transcript:
         "duration_seconds": request.duration_seconds,
         "created_at": created_at,
         "report": report,
+        "claim_status": "unclaimed" if guest_claim_token else None,
     }
     if guest_claim_token:
         document["guest_claim_hash"] = hashlib.sha256(
@@ -262,41 +265,108 @@ async def claim_guest_interview(
     response: Response,
     owner_id: str = Depends(require_authenticated_user),
 ):
-    token = get_guest_claim_token(request, interview_id)
-    if token:
-        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
-        claimed_at = utc_now()
-        result = await interview_results_collection.update_one(
-            {
-                "_id": interview_id,
-                "owner_id": None,
-                "guest_claim_hash": token_hash,
-                "guest_claim_expires_at": {"$gt": claimed_at},
-            },
-            {
-                "$set": {
-                    "owner_id": owner_id,
-                    "claimed_at": claimed_at,
-                },
-                "$unset": {
-                    "guest_claim_hash": "",
-                    "guest_claim_expires_at": "",
-                },
-            },
-        )
-        if result.matched_count:
-            _clear_guest_claim_cookie(response, request, interview_id)
-            return {"claimed": True, "interview_id": interview_id}
-
-    existing = await interview_results_collection.find_one({
+    user_ref = hashlib.sha256(owner_id.encode("utf-8")).hexdigest()[:12]
+    existing_owned = await interview_results_collection.find_one({
         "_id": interview_id,
         "owner_id": owner_id,
     })
-    if existing:
+    if existing_owned:
         _clear_guest_claim_cookie(response, request, interview_id)
+        logger.info(
+            "Interview claim is already complete report_id=%s user_ref=%s",
+            interview_id,
+            user_ref,
+        )
         return {"claimed": True, "interview_id": interview_id}
 
-    raise HTTPException(status_code=404, detail="Interview result not found or claim expired")
+    token = get_guest_claim_token(request, interview_id)
+    if not token:
+        logger.info(
+            "Interview claim rejected report_id=%s user_ref=%s reason=credential_missing",
+            interview_id,
+            user_ref,
+        )
+        raise HTTPException(
+            status_code=401,
+            detail={
+                "code": "claim_credential_missing",
+                "message": "The secure claim credential is missing. Return to the guest result page and sign in again.",
+            },
+        )
+
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    claimed_at = utc_now()
+    result = await interview_results_collection.update_one(
+        {
+            "_id": interview_id,
+            "owner_id": None,
+            "guest_claim_hash": token_hash,
+            "guest_claim_expires_at": {"$gt": claimed_at},
+            "$or": [
+                {"claim_status": "unclaimed"},
+                {"claim_status": {"$exists": False}},
+            ],
+        },
+        {
+            "$set": {
+                "owner_id": owner_id,
+                "claimed_at": claimed_at,
+                "claim_status": "claimed",
+            },
+            "$unset": {
+                "guest_claim_hash": "",
+                "guest_claim_expires_at": "",
+            },
+        },
+    )
+    if result.matched_count:
+        _clear_guest_claim_cookie(response, request, interview_id)
+        logger.info(
+            "Interview claim succeeded report_id=%s user_ref=%s",
+            interview_id,
+            user_ref,
+        )
+        return {"claimed": True, "interview_id": interview_id}
+
+    document = await interview_results_collection.find_one({"_id": interview_id})
+    if not document:
+        reason = "report_not_found"
+        status_code = 404
+        message = "This interview report was not found."
+    elif document.get("owner_id") == owner_id:
+        _clear_guest_claim_cookie(response, request, interview_id)
+        return {"claimed": True, "interview_id": interview_id}
+    elif document.get("owner_id") is not None:
+        reason = "report_already_claimed"
+        status_code = 409
+        message = "This interview report has already been claimed by another account."
+    elif document.get("guest_claim_hash") != token_hash:
+        reason = "claim_credential_invalid"
+        status_code = 404
+        message = "The secure claim credential is invalid for this interview report."
+    else:
+        expires_at = document.get("guest_claim_expires_at")
+        if expires_at and expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if not expires_at or expires_at <= claimed_at:
+            reason = "claim_credential_expired"
+            status_code = 410
+            message = "The secure claim credential has expired."
+        else:
+            reason = "claim_conflict"
+            status_code = 409
+            message = "The interview report could not be claimed. Please retry."
+
+    logger.info(
+        "Interview claim rejected report_id=%s user_ref=%s credential_present=true reason=%s",
+        interview_id,
+        user_ref,
+        reason,
+    )
+    raise HTTPException(
+        status_code=status_code,
+        detail={"code": reason, "message": message},
+    )
 
 
 @router.get("/interviews/{interview_id}")

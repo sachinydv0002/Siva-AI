@@ -65,8 +65,21 @@ const SIDEBAR_STORAGE_KEY = 'siva-ai-nav-expanded-v2'
 const INTERVIEW_RESULT_PATH = /^\/interview\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i
 
 function getSafeInterviewReturnPath(value) {
-  const match = typeof value === 'string' ? value.match(INTERVIEW_RESULT_PATH) : null
-  return match ? `/interview/${match[1]}` : '/'
+  if (typeof value !== 'string') return '/'
+  let target
+  try {
+    target = new URL(value, window.location.origin)
+  } catch {
+    return '/'
+  }
+  if (target.origin !== window.location.origin) return '/'
+  const match = target.pathname.match(INTERVIEW_RESULT_PATH)
+  if (!match) return '/'
+  const claimState = target.searchParams.get('claim_state')
+  if (!claimState || !/^[A-Za-z0-9_-]{43}$/.test(claimState)) {
+    return `/interview/${match[1]}`
+  }
+  return `/interview/${match[1]}?claim_state=${encodeURIComponent(claimState)}`
 }
 
 
@@ -1731,7 +1744,13 @@ shouldAutoScrollRef.current =
                   messages={messages}
                   isStreaming={isStreaming}
                   onSendMessage={sendMessage}
-                  onOpenInterviewResult={(reportId) => navigate(`/interview/${encodeURIComponent(reportId)}`, { replace: true })}
+                  onOpenInterviewResult={(reportId, claimToken) => navigate(
+                    `/interview/${encodeURIComponent(reportId)}`,
+                    {
+                      replace: true,
+                      state: claimToken ? { interviewClaimToken: claimToken } : null,
+                    },
+                  )}
                   onVoiceStateChange={setInterviewVoiceState}
                   onTextInputMicControl={registerInterviewTextInputMicControl}
                   interviewVoiceState={interviewVoiceState}
@@ -2123,22 +2142,49 @@ shouldAutoScrollRef.current =
 
 function App() {
   const [path, setPath] = useState(() => window.location.pathname)
-  const navigate = useCallback((nextPath, { replace = false } = {}) => {
-    if (window.location.pathname !== nextPath) {
+  const [authReturnPath, setAuthReturnPath] = useState(() => (
+    window.location.pathname.startsWith('/sign-in') || window.location.pathname.startsWith('/sign-up')
+      ? getSafeInterviewReturnPath(new URLSearchParams(window.location.search).get('redirect_url'))
+      : '/'
+  ))
+  const navigate = useCallback((nextPath, { replace = false, state = null } = {}) => {
+    const currentPath = `${window.location.pathname}${window.location.search}`
+    if (currentPath !== nextPath || state !== null) {
       if (replace) {
-        window.history.replaceState(null, '', nextPath)
+        window.history.replaceState(state, '', nextPath)
       } else {
-        window.history.pushState(null, '', nextPath)
+        window.history.pushState(state, '', nextPath)
       }
     }
     setPath(window.location.pathname)
   }, [])
 
   useEffect(() => {
-    const handlePopState = () => setPath(window.location.pathname)
+    const handlePopState = () => {
+      setPath(window.location.pathname)
+      if (window.location.pathname.startsWith('/sign-in') || window.location.pathname.startsWith('/sign-up')) {
+        setAuthReturnPath(getSafeInterviewReturnPath(
+          window.history.state?.authReturnPath
+            || new URLSearchParams(window.location.search).get('redirect_url'),
+        ))
+      }
+    }
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
+
+  useEffect(() => {
+    if (
+      (path.startsWith('/sign-in') || path.startsWith('/sign-up'))
+      && window.location.search
+    ) {
+      window.history.replaceState(
+        { ...(window.history.state || {}), authReturnPath },
+        '',
+        `${window.location.pathname}${window.location.hash}`,
+      )
+    }
+  }, [authReturnPath, path])
 
   const reportMatch = path.match(INTERVIEW_RESULT_PATH)
   if (reportMatch) {
@@ -2151,7 +2197,7 @@ function App() {
   }
 
   if (path.startsWith('/sign-in')) {
-    const returnPath = getSafeInterviewReturnPath(new URLSearchParams(window.location.search).get('redirect_url'))
+    const returnPath = authReturnPath
     const signUpUrl = returnPath === '/'
       ? '/sign-up'
       : `/sign-up?redirect_url=${encodeURIComponent(returnPath)}`
@@ -2195,7 +2241,7 @@ function App() {
   }
 
   if (path.startsWith('/sign-up')) {
-    const returnPath = getSafeInterviewReturnPath(new URLSearchParams(window.location.search).get('redirect_url'))
+    const returnPath = authReturnPath
     const signInUrl = returnPath === '/'
       ? '/sign-in'
       : `/sign-in?redirect_url=${encodeURIComponent(returnPath)}`

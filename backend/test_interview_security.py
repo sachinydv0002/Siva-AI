@@ -5,13 +5,15 @@ import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi.testclient import TestClient
+from starlette.requests import Request
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import app.chat as chat
+import app.clerk_auth as clerk_auth
 import app.interview as interview
 from app.main import app
 
@@ -49,6 +51,26 @@ def sample_analysis():
     }
 
 
+class AsyncCursor:
+    def __init__(self, documents):
+        self.documents = iter(documents)
+
+    def sort(self, *_):
+        return self
+
+    def limit(self, *_):
+        return self
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        try:
+            return next(self.documents)
+        except StopIteration:
+            raise StopAsyncIteration
+
+
 class InterviewReportAccessTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
@@ -78,6 +100,34 @@ class InterviewReportAccessTests(unittest.TestCase):
             expireAfterSeconds=0,
             name="guest_interview_claim_expiry_ttl",
         )
+
+    def test_clerk_authorized_parties_include_the_active_loopback_origin(self):
+        auth_state = SimpleNamespace(is_signed_in=True, payload={"sub": "user-a"})
+        clerk_client = SimpleNamespace(
+            authenticate_request=Mock(return_value=auth_state),
+        )
+        request = Request({
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/api/interviews/report-id/claim",
+            "raw_path": b"/api/interviews/report-id/claim",
+            "query_string": b"",
+            "headers": [
+                (b"authorization", b"Bearer test-token"),
+                (b"origin", b"http://127.0.0.1:5173"),
+            ],
+            "client": ("127.0.0.1", 50000),
+            "server": ("127.0.0.1", 8000),
+        })
+        with patch.object(clerk_auth, "get_clerk_client", return_value=clerk_client):
+            user_id = clerk_auth.get_current_user_id(request)
+
+        self.assertEqual(user_id, "user-a")
+        options = clerk_client.authenticate_request.call_args.args[1]
+        self.assertIn("http://127.0.0.1:5173", options.authorized_parties)
 
     def test_guest_analysis_persists_private_report_and_returns_locked_metadata(self):
         private_fields = {
@@ -119,6 +169,8 @@ class InterviewReportAccessTests(unittest.TestCase):
         self.assertIsNone(inserted["owner_id"])
         self.assertTrue(private_fields <= inserted["report"].keys())
         self.assertEqual(len(inserted["guest_claim_hash"]), 64)
+        self.assertEqual(inserted["claim_status"], "unclaimed")
+        self.assertEqual(interview.GUEST_CLAIM_TTL.total_seconds(), 20 * 60)
         self.assertEqual(
             inserted["guest_claim_hash"],
             hashlib.sha256(result["claim_token"].encode()).hexdigest(),
@@ -167,6 +219,15 @@ class InterviewReportAccessTests(unittest.TestCase):
         report_id = "guest-report-id"
         token = "valid-token"
         client = TestClient(app)
+        report_document = {
+            "_id": report_id,
+            "owner_id": "user-a",
+            "chat_id": self.payload["chat_id"],
+            "role": self.payload["role"],
+            "duration_seconds": 600,
+            "created_at": interview.utc_now(),
+            "report": sample_analysis(),
+        }
         with (
             patch.object(chat, "get_current_user_id", return_value="user-a"),
             patch.object(
@@ -184,28 +245,28 @@ class InterviewReportAccessTests(unittest.TestCase):
                 interview.interview_results_collection,
                 "find_one",
                 new_callable=AsyncMock,
-                return_value={
-                    "_id": report_id,
-                    "owner_id": "user-a",
-                    "chat_id": self.payload["chat_id"],
-                    "role": self.payload["role"],
-                    "duration_seconds": 600,
-                    "created_at": interview.utc_now(),
-                    "report": sample_analysis(),
-                },
+                side_effect=[None, report_document],
             ) as find_claimed_report,
+            patch.object(
+                interview.interview_results_collection,
+                "find",
+                return_value=AsyncCursor([report_document]),
+            ) as list_reports,
         ):
             response = client.post(
                 f"/api/interviews/{report_id}/claim",
                 headers={"X-Interview-Claim-Token": token},
             )
             full_report = client.get(f"/api/interviews/{report_id}")
+            history = client.get("/api/interviews")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"claimed": True, "interview_id": report_id})
         self.assertEqual(full_report.status_code, 200)
         self.assertEqual(full_report.json()["overall_score"], 78)
         self.assertIn("question_analysis", full_report.json())
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual([item["id"] for item in history.json()["interviews"]], [report_id])
         claim_call = claim_report.await_args
         assert claim_call is not None
         query = claim_call.args[0]
@@ -213,14 +274,33 @@ class InterviewReportAccessTests(unittest.TestCase):
         self.assertIsNone(query["owner_id"])
         self.assertEqual(query["guest_claim_hash"], hashlib.sha256(token.encode()).hexdigest())
         self.assertIn("guest_claim_expires_at", query)
+        self.assertIn("$or", query)
+        claim_update = claim_call.args[1]
+        self.assertEqual(claim_update["$set"]["claim_status"], "claimed")
+        self.assertIn("guest_claim_hash", claim_update["$unset"])
+        self.assertIn("guest_claim_expires_at", claim_update["$unset"])
         insert_report.assert_not_awaited()
         find_claimed_call = find_claimed_report.await_args
         assert find_claimed_call is not None
         self.assertEqual(find_claimed_call.args[0]["owner_id"], "user-a")
+        list_reports.assert_called_once_with({"owner_id": "user-a"})
 
     def test_claim_denies_other_accounts_and_allows_idempotent_owner_retry(self):
         report_id = "guest-report-id"
         client = TestClient(app)
+        with (
+            patch.object(chat, "get_current_user_id", return_value="user-b"),
+            patch.object(
+                interview.interview_results_collection,
+                "find_one",
+                new_callable=AsyncMock,
+                return_value=None,
+            ),
+        ):
+            missing = client.post(f"/api/interviews/{report_id}/claim")
+        self.assertEqual(missing.status_code, 401)
+        self.assertEqual(missing.json()["detail"]["code"], "claim_credential_missing")
+
         with (
             patch.object(chat, "get_current_user_id", return_value="user-b"),
             patch.object(
@@ -233,20 +313,18 @@ class InterviewReportAccessTests(unittest.TestCase):
                 interview.interview_results_collection,
                 "find_one",
                 new_callable=AsyncMock,
-                return_value=None,
+                side_effect=[None, {"_id": report_id, "owner_id": "user-a"}],
             ),
         ):
-            denied = client.post(f"/api/interviews/{report_id}/claim")
-        self.assertEqual(denied.status_code, 404)
+            denied = client.post(
+                f"/api/interviews/{report_id}/claim",
+                headers={"X-Interview-Claim-Token": "valid-token"},
+            )
+        self.assertEqual(denied.status_code, 409)
+        self.assertEqual(denied.json()["detail"]["code"], "report_already_claimed")
 
         with (
             patch.object(chat, "get_current_user_id", return_value="user-a"),
-            patch.object(
-                interview.interview_results_collection,
-                "update_one",
-                new_callable=AsyncMock,
-                return_value=SimpleNamespace(matched_count=0),
-            ),
             patch.object(
                 interview.interview_results_collection,
                 "find_one",
@@ -260,6 +338,55 @@ class InterviewReportAccessTests(unittest.TestCase):
         find_owned_call = find_owned.await_args
         assert find_owned_call is not None
         self.assertEqual(find_owned_call.args[0]["owner_id"], "user-a")
+
+    def test_invalid_and_expired_claim_credentials_have_distinct_safe_reasons(self):
+        report_id = "guest-report-id"
+        token = "valid-token"
+        client = TestClient(app)
+        cases = [
+            (
+                {
+                    "_id": report_id,
+                    "owner_id": None,
+                    "guest_claim_hash": hashlib.sha256(b"another-token").hexdigest(),
+                    "guest_claim_expires_at": interview.utc_now() + interview.GUEST_CLAIM_TTL,
+                },
+                404,
+                "claim_credential_invalid",
+            ),
+            (
+                {
+                    "_id": report_id,
+                    "owner_id": None,
+                    "guest_claim_hash": hashlib.sha256(token.encode()).hexdigest(),
+                    "guest_claim_expires_at": interview.utc_now() - interview.GUEST_CLAIM_TTL,
+                },
+                410,
+                "claim_credential_expired",
+            ),
+        ]
+        for document, expected_status, expected_code in cases:
+            with (
+                patch.object(chat, "get_current_user_id", return_value="user-a"),
+                patch.object(
+                    interview.interview_results_collection,
+                    "find_one",
+                    new_callable=AsyncMock,
+                    side_effect=[None, document],
+                ),
+                patch.object(
+                    interview.interview_results_collection,
+                    "update_one",
+                    new_callable=AsyncMock,
+                    return_value=SimpleNamespace(matched_count=0),
+                ),
+            ):
+                response = client.post(
+                    f"/api/interviews/{report_id}/claim",
+                    headers={"X-Interview-Claim-Token": token},
+                )
+            self.assertEqual(response.status_code, expected_status)
+            self.assertEqual(response.json()["detail"]["code"], expected_code)
 
     def test_authenticated_user_gets_report_only_for_owned_interview(self):
         analysis = {

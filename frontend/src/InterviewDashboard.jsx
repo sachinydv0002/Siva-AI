@@ -1,6 +1,8 @@
 import './InterviewDashboard.css'
 import { ArrowRight, Award, CheckCircle2, Clock3, LockKeyhole, MessageSquareText, SkipForward, Target, TrendingUp } from 'lucide-react'
 
+const GUEST_CLAIM_TOKEN_PREFIX = 'siva-ai-interview-claim-v1:'
+
 function formatDuration(seconds = 0) {
   const total = Math.max(0, Math.floor(Number(seconds) || 0))
   const minutes = Math.floor(total / 60)
@@ -51,6 +53,7 @@ export default function InterviewDashboard({
   history = [],
   historyLoading = false,
   notice = '',
+  claimToken = '',
   onSelectReport,
   onBack,
   onOpenHistory,
@@ -78,9 +81,21 @@ export default function InterviewDashboard({
   }
 
   if (report.locked) {
-    const signInUrl = report.id
-      ? `/sign-in?redirect_url=${encodeURIComponent(`/interview/${report.id}`)}`
-      : '/sign-in'
+    function beginSignIn(event) {
+      event.preventDefault()
+      let returnPath = report.id ? `/interview/${encodeURIComponent(report.id)}` : '/interview'
+      if (report.id) {
+        try {
+          const storedToken = window.sessionStorage.getItem(`${GUEST_CLAIM_TOKEN_PREFIX}${report.id}`)
+          const handoffToken = claimToken || storedToken
+          if (handoffToken) returnPath += `?claim_state=${encodeURIComponent(handoffToken)}`
+        } catch (error) {
+          console.error('Unable to prepare the secure interview sign-in handoff:', error)
+        }
+      }
+      window.location.assign(`/sign-in?redirect_url=${encodeURIComponent(returnPath)}`)
+    }
+
     const lockedSections = [
       ['Technical performance', 'interview-locked-technical'],
       ['Communication performance', 'interview-locked-communication'],
@@ -124,7 +139,7 @@ export default function InterviewDashboard({
             <span className="interview-lock-icon"><LockKeyhole size={21} /></span>
             <h3>Sign in to view your complete interview results</h3>
             <p>Your personalized scores, feedback, and question analysis are ready when you sign in.</p>
-            <a className="interview-sign-in-button" href={signInUrl}>
+            <a className="interview-sign-in-button" href="/sign-in" onClick={beginSignIn}>
               Sign In to View Results <ArrowRight size={16} />
             </a>
         </div>

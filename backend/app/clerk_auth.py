@@ -1,5 +1,6 @@
 
 import os
+import logging
 from pathlib import Path
 
 import httpx
@@ -11,11 +12,26 @@ from clerk_backend_api.security.types import AuthenticateRequestOptions
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 load_dotenv(BACKEND_DIR / ".env")
 
+logger = logging.getLogger(__name__)
 CLERK_SECRET_KEY = os.getenv("CLERK_SECRET_KEY")
-CLERK_AUTHORIZED_PARTY = os.getenv(
-    "CLERK_AUTHORIZED_PARTY",
+DEFAULT_CLERK_AUTHORIZED_PARTIES = (
     "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "https://siva-ai-one.vercel.app",
 )
+configured_parties = os.getenv("CLERK_AUTHORIZED_PARTIES")
+if configured_parties:
+    CLERK_AUTHORIZED_PARTIES = tuple(
+        party.strip()
+        for party in configured_parties.split(",")
+        if party.strip()
+    )
+else:
+    configured_party = os.getenv("CLERK_AUTHORIZED_PARTY")
+    CLERK_AUTHORIZED_PARTIES = tuple(dict.fromkeys((
+        *((configured_party.strip(),) if configured_party and configured_party.strip() else ()),
+        *DEFAULT_CLERK_AUTHORIZED_PARTIES,
+    )))
 
 
 def get_clerk_client():
@@ -52,11 +68,15 @@ def get_current_user_id(request: Request) -> str | None:
         auth_state = clerk.authenticate_request(
             clerk_request,
             AuthenticateRequestOptions(
-                authorized_parties=[CLERK_AUTHORIZED_PARTY],
+                authorized_parties=list(CLERK_AUTHORIZED_PARTIES),
             ),
         )
 
         if not auth_state.is_signed_in:
+            logger.warning(
+                "Clerk session rejected for request origin=%s",
+                request.headers.get("origin", "unknown"),
+            )
             raise HTTPException(
                 status_code=401,
                 detail="Invalid or expired Clerk session",
@@ -76,8 +96,12 @@ def get_current_user_id(request: Request) -> str | None:
     except HTTPException:
         raise
     except Exception as exc:
-        print(f"Clerk authentication error: {exc}")
+        logger.warning(
+            "Clerk verification failed for request origin=%s error_type=%s",
+            request.headers.get("origin", "unknown"),
+            type(exc).__name__,
+        )
         raise HTTPException(
             status_code=401,
-            detail="Unable to verify Clerk session",
+            detail=f"Unable to verify Clerk session ({type(exc).__name__})",
         ) from exc

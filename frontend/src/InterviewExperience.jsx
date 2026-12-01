@@ -21,8 +21,10 @@ const GUEST_CLAIM_TOKEN_PREFIX = 'siva-ai-interview-claim-v1:'
 function saveGuestClaimToken(interviewId, token) {
   try {
     window.sessionStorage.setItem(`${GUEST_CLAIM_TOKEN_PREFIX}${interviewId}`, token)
+    return true
   } catch (error) {
     console.error('Unable to retain the secure interview claim token for this browser session:', error)
+    return false
   }
 }
 
@@ -334,9 +336,16 @@ export default function InterviewExperience({ chatId, messages, isStreaming, onS
 
       const result = await response.json()
       const { claim_token: claimToken, ...report } = result
-      if (!isSignedIn && report.id && claimToken) saveGuestClaimToken(report.id, claimToken)
+      if (!isSignedIn && report.id && claimToken) {
+        const stored = saveGuestClaimToken(report.id, claimToken)
+        console.debug('Guest interview claim handoff created', {
+          reportId: report.id,
+          credentialPresent: true,
+          sessionStorageAvailable: stored,
+        })
+      }
       setInterviewReport(report)
-      if (report.id) onOpenInterviewResult?.(report.id)
+      if (report.id) onOpenInterviewResult?.(report.id, claimToken)
       if (isSignedIn) {
         setInterviewHistory((current) => [
           report,

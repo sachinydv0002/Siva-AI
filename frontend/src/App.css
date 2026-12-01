@@ -765,8 +765,8 @@ textarea:focus-visible { outline: 2px solid var(--app-coral); outline-offset: 3p
   .app .messages-content.interview-content { display: flex; height: 100%; min-height: 0; padding: var(--workspace-topbar-height, 62px) 6px 0; }
   .app .interview-chat-box-active .input-area {
     position: relative;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "message send";
+    grid-template-columns: minmax(0, 1fr) 32px auto;
+    grid-template-areas: "message mic send";
     bottom: auto;
     left: auto;
     flex: 0 0 auto;
