@@ -3,15 +3,21 @@ import { createPortal } from 'react-dom'
 import {
   ArrowDown,
   ArrowRight,
+  ArrowUpRight,
   ArrowUp,
   AudioLines,
+  Activity,
+  Award,
   Brain,
   BriefcaseBusiness,
   Check,
+  CheckCheck,
   ChevronDown,
   ChevronUp,
+  Clock3,
   Code2,
   Database,
+  Lightbulb,
   Layers3,
   LockKeyhole,
   Menu,
@@ -20,6 +26,8 @@ import {
   MessageSquareText,
   ShieldCheck,
   Sparkles,
+  Target,
+  TrendingUp,
   UserRound,
   X,
   Zap,
@@ -617,6 +625,118 @@ function InterviewSection({ onStart }) {
   )
 }
 
+function InterviewDashboardSection() {
+  const strengths = ['Clear, structured explanations', 'Strong technical fundamentals', 'Confident project examples']
+  const improvements = ['Add measurable outcomes to examples', 'Pause briefly before complex answers', 'Ask one clarifying question up front']
+
+  return (
+    <section className="landing-section landing-insights" aria-labelledby="insights-title">
+      <div className="landing-container">
+        <SectionHeading
+          eyebrow="Your progress, made visible"
+          title="Practice. Perform. Improve."
+          detail="Get detailed AI-powered insights into your interview performance."
+          align="center"
+        />
+        <div className="insights-dashboard" aria-label="Sample AI interview performance dashboard">
+          <div className="insights-dashboard-bar">
+            <div className="insights-dashboard-brand">
+              <span className="insights-brand-icon"><Sparkles size={16} /></span>
+              <span><strong>Interview report</strong><small>Product Engineer · Practice session</small></span>
+            </div>
+            <span className="insights-sample-badge"><i /> SAMPLE DATA</span>
+          </div>
+          <div className="insights-dashboard-content">
+            <div className="insights-overview-grid">
+              <article className="insights-card insights-score-card">
+                <div className="insights-card-heading">
+                  <span><Award size={15} /> Interview Performance</span>
+                  <span className="insights-score-trend"><TrendingUp size={13} /> +8 pts</span>
+                </div>
+                <div className="insights-score-content">
+                  <div className="insights-score-ring" role="img" aria-label="Overall score: 82 percent">
+                    <div><strong>82<span>%</span></strong><small>overall score</small></div>
+                  </div>
+                  <div className="insights-score-copy">
+                    <span className="insights-rating"><i /> Strong Candidate</span>
+                    <p>Great momentum. Your answers showed strong role alignment.</p>
+                    <div className="insights-score-caption"><span>Overall rating</span><strong>Above average</strong></div>
+                  </div>
+                </div>
+                <div className="insights-quick-stats">
+                  <div><Clock3 size={14} /><span><small>Duration</small><strong>28 min</strong></span></div>
+                  <div><CheckCheck size={14} /><span><small>Questions</small><strong>8 <i>/ 8 answered</i></strong></span></div>
+                </div>
+              </article>
+
+              <article className="insights-card insights-performance-card">
+                <div className="insights-card-heading">
+                  <span><Activity size={15} /> Skill breakdown</span>
+                  <span className="insights-muted-label">PERFORMANCE</span>
+                </div>
+                <div className="insights-skill-row">
+                  <div><span>Technical</span><strong>84%</strong></div>
+                  <div className="insights-progress"><i style={{ width: '84%' }} /></div>
+                  <small>Strong problem-solving and fundamentals</small>
+                </div>
+                <div className="insights-skill-row communication">
+                  <div><span>Communication</span><strong>79%</strong></div>
+                  <div className="insights-progress"><i style={{ width: '79%' }} /></div>
+                  <small>Clear delivery with room for concise framing</small>
+                </div>
+                <div className="insights-readiness">
+                  <span className="insights-readiness-icon"><Target size={16} /></span>
+                  <span><small>Hiring readiness</small><strong>Interview Ready</strong></span>
+                  <span className="insights-readiness-check"><Check size={14} /></span>
+                </div>
+              </article>
+            </div>
+
+            <div className="insights-details-grid">
+              <article className="insights-card insights-notes-card">
+                <div className="insights-card-heading">
+                  <span><Sparkles size={15} /> Strengths</span>
+                  <span className="insights-count">03</span>
+                </div>
+                <ul className="insights-feedback-list strengths-list">
+                  {strengths.map((strength) => <li key={strength}><Check size={13} />{strength}</li>)}
+                </ul>
+              </article>
+
+              <article className="insights-card insights-notes-card">
+                <div className="insights-card-heading">
+                  <span><Target size={15} /> Areas to improve</span>
+                  <span className="insights-count">03</span>
+                </div>
+                <ul className="insights-feedback-list improve-list">
+                  {improvements.map((improvement) => <li key={improvement}><ArrowUpRight size={13} />{improvement}</li>)}
+                </ul>
+              </article>
+
+              <article className="insights-card insights-analysis-card">
+                <div className="insights-card-heading">
+                  <span><MessageSquareText size={15} /> Question analysis</span>
+                  <span className="insights-analysis-label">8 REVIEWED</span>
+                </div>
+                <div className="insights-question">
+                  <span className="insights-question-number">Q4</span>
+                  <p>How would you design a rate limiter?</p>
+                </div>
+                <div className="insights-question-result"><span>Good structure</span><strong>86%</strong></div>
+                <div className="insights-recommendation">
+                  <span><Lightbulb size={14} /></span>
+                  <p><strong>Next step</strong> Practise trade-offs and discuss failure handling.</p>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+        <p className="insights-preview-note"><ShieldCheck size={13} /> Preview dashboard with sample data — never a real candidate report.</p>
+      </div>
+    </section>
+  )
+}
+
 function DemoSection() {
   return (
     <section className="landing-section landing-demo">
@@ -863,6 +983,7 @@ export default function LandingPage({
         <FeaturesSection />
         <BeforeAfterSection />
         <InterviewSection onStart={onStart} />
+        <InterviewDashboardSection />
         <DemoSection />
         <PrivacySection />
         <WhySivaSection />
