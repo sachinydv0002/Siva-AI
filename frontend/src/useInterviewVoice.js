@@ -96,6 +96,7 @@ export default function useInterviewVoice({
   const [speakerEnabled, setSpeakerEnabled] = useState(true)
   const [voiceState, setVoiceState] = useState('idle')
   const [partialTranscript, setPartialTranscript] = useState('')
+  const [spokenTranscript, setSpokenTranscript] = useState('')
   const [notice, setNotice] = useState('')
 
   const recognitionRef = useRef(null)
@@ -729,6 +730,9 @@ export default function useInterviewVoice({
       }
 
       speechEndedRef.current = false
+      candidateSpeakingRef.current = true
+      setPartialTranscript(finalTranscriptRef.current.trim())
+      setVoiceState('candidate-speaking')
 
       window.clearTimeout(
         speechEndTimerRef.current
@@ -755,6 +759,10 @@ export default function useInterviewVoice({
         )
       ) {
         scheduleSpeechEnd()
+      } else if (candidateSpeakingRef.current) {
+        candidateSpeakingRef.current = false
+        speechEndedRef.current = false
+        setVoiceState('listening')
       }
     }
 
@@ -921,6 +929,7 @@ export default function useInterviewVoice({
     }
 
     cancelSpeech()
+    setSpokenTranscript('')
 
     sivaSpeakingRef.current = true
 
@@ -968,6 +977,26 @@ export default function useInterviewVoice({
        */
     }
 
+    utterance.onboundary = (event) => {
+      if (
+        currentUtteranceRef.current !== utterance ||
+        endedRef.current ||
+        !Number.isFinite(event.charIndex)
+      ) {
+        return
+      }
+
+      const boundaryEnd = event.charLength > 0
+        ? event.charIndex + event.charLength
+        : (cleanText.indexOf(' ', event.charIndex) < 0
+          ? cleanText.length
+          : cleanText.indexOf(' ', event.charIndex))
+      const nextTranscript = cleanText.slice(0, boundaryEnd).trim()
+      setSpokenTranscript((current) =>
+        nextTranscript.length >= current.length ? nextTranscript : current,
+      )
+    }
+
     utterance.onend = () => {
       if (
         currentUtteranceRef.current !== utterance
@@ -977,6 +1006,7 @@ export default function useInterviewVoice({
 
       currentUtteranceRef.current = null
       sivaSpeakingRef.current = false
+      setSpokenTranscript(cleanText)
 
       stopBargeInMonitor()
 
@@ -991,7 +1021,7 @@ export default function useInterviewVoice({
         microphoneEnabledRef.current &&
         shouldListenRef.current
       ) {
-        setVoiceState('speaking')
+        setVoiceState('settling')
         startListeningAfterTtsSettles()
       } else {
         setVoiceState('idle')
@@ -1083,6 +1113,7 @@ export default function useInterviewVoice({
     clearSpeechTimers()
 
     setPartialTranscript('')
+    setVoiceState('processing')
     setNotice('')
   }
 
@@ -1353,6 +1384,8 @@ export default function useInterviewVoice({
     speakerEnabled,
     voiceState,
     partialTranscript,
+    spokenTranscript,
+    setVoiceState,
     notice,
     setNotice,
     beginVoiceSession,

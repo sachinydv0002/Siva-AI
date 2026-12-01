@@ -11,37 +11,54 @@ import {
 import useInterviewVoice from './useInterviewVoice.js'
 import './InterviewExperience.css'
 
-const INTRODUCTION_PROMPT = 'Start a realistic mock interview. Briefly welcome me, then ask for my target role, experience level, preferred interview type (technical or HR), and difficulty one question at a time. Once the setup is clear, begin the interview and wait for my answer after each question.'
-
 function InterviewAvatar({ state, size = 'large' }) {
   return (
     <div
       className={`interview-avatar interview-avatar-${size} interview-avatar-${state}`}
       role="img"
-      aria-label={`Siva AI ${state === 'speaking' ? 'speaking' : state === 'listening' || state === 'candidate-speaking' ? 'listening' : 'ready'}`}
+      aria-label={`Siva AI ${state === 'speaking' ? 'speaking' : state === 'listening' || state === 'candidate-speaking' ? 'listening' : state === 'processing' ? 'thinking' : 'ready'}`}
     >
       <span className="interview-avatar-orbit interview-avatar-orbit-one" />
       <span className="interview-avatar-orbit interview-avatar-orbit-two" />
       <span className="interview-avatar-core" aria-hidden="true">🔱</span>
+      {state === 'speaking' && (
+        <span className="interview-avatar-waveform" aria-hidden="true">
+          <i /><i /><i /><i /><i />
+        </span>
+      )}
     </div>
   )
 }
 
-export default function InterviewExperience({ messages, isStreaming, onSendMessage }) {
+export default function InterviewExperience({ messages, isStreaming, onSendMessage, onVoiceStateChange, interviewVoiceState }) {
   const [started, setStarted] = useState(false)
   const [ended, setEnded] = useState(false)
+  const [screen, setScreen] = useState('welcome')
   const [cameraEnabled, setCameraEnabled] = useState(false)
   const [starting, setStarting] = useState(false)
+  const [setup, setSetup] = useState({
+    targetRole: '',
+    experienceLevel: '',
+    interviewType: '',
+    difficulty: '',
+  })
   const videoRef = useRef(null)
   const cameraStreamRef = useRef(null)
   const startingRef = useRef(false)
   const startGenerationRef = useRef(0)
   const mountedRef = useRef(false)
+  function sendInterviewMessage(...args) {
+    setVoiceState('processing')
+    return onSendMessage(...args)
+  }
+
   const {
     microphoneEnabled,
     speakerEnabled,
     voiceState,
     partialTranscript,
+    spokenTranscript,
+    setVoiceState,
     notice,
     setNotice,
     beginVoiceSession,
@@ -51,7 +68,11 @@ export default function InterviewExperience({ messages, isStreaming, onSendMessa
     speakResponse,
     startListening,
     endVoiceSession,
-  } = useInterviewVoice({ messages, isStreaming, onSendMessage })
+  } = useInterviewVoice({ messages, isStreaming, onSendMessage: sendInterviewMessage })
+
+  useEffect(() => {
+    if (!isStreaming) onVoiceStateChange?.(voiceState)
+  }, [isStreaming, onVoiceStateChange, voiceState])
 
   useEffect(() => {
     if (cameraEnabled && videoRef.current && cameraStreamRef.current) {
@@ -98,7 +119,7 @@ export default function InterviewExperience({ messages, isStreaming, onSendMessa
     }
   }
 
-  async function startInterview() {
+  async function startInterview(isNewInterview = false) {
     if (startingRef.current || isStreaming) return
     const startGeneration = ++startGenerationRef.current
     startingRef.current = true
@@ -119,13 +140,21 @@ export default function InterviewExperience({ messages, isStreaming, onSendMessa
     }
 
     if (!mountedRef.current || startGeneration !== startGenerationRef.current) return
-    const existingResponse = [...messages].reverse().find((item) => item.sender === 'ai' && item.text?.trim())?.text
-    if (!messages.some((item) => item.sender === 'user' || item.sender === 'ai')) {
-      onSendMessage(INTRODUCTION_PROMPT, 'interview', [], { focusComposer: false })
+    const hasConversation = messages.some((item) => item.sender === 'user' || item.sender === 'ai')
+    if (!hasConversation && isNewInterview) {
+      const { targetRole, experienceLevel, interviewType, difficulty } = setup
+      const openingPrompt = `Conduct a realistic mock ${interviewType.toLowerCase()} interview for a ${experienceLevel} candidate applying for ${targetRole.trim()}. Use ${difficulty.toLowerCase()} difficulty. Briefly introduce yourself, ask one relevant first question, then wait for the candidate's answer. Ask one question at a time and keep spoken turns concise.`
+      sendInterviewMessage(openingPrompt, 'interview', [], { focusComposer: false, hideUserMessage: true })
       return
     }
+
+    const existingResponse = [...messages].reverse().find((item) => item.sender === 'ai' && item.text?.trim())?.text
     if (existingResponse && speakerEnabled) speakResponse(existingResponse)
     else if (microphoneGranted) startListening()
+    else {
+      setVoiceState('idle')
+      setNotice('Microphone is unavailable. You can continue with the text composer.')
+    }
   }
 
   async function toggleCamera() {
@@ -150,84 +179,196 @@ export default function InterviewExperience({ messages, isStreaming, onSendMessa
     setCameraEnabled(false)
     setStarted(false)
     setEnded(true)
-    setNotice('Interview ended. Your transcript is still available below.')
+    setNotice('')
   }
 
   const effectiveVoiceState = ended
     ? 'idle'
     : isStreaming
       ? 'processing'
+      : interviewVoiceState === 'processing' && !['speaking', 'candidate-speaking'].includes(voiceState)
+        ? 'processing'
       : voiceState === 'processing'
-        ? microphoneEnabled ? 'listening' : 'idle'
+        ? 'processing'
         : voiceState
-  const statusText = ended
-    ? 'Interview ended'
-    : effectiveVoiceState === 'speaking'
-      ? 'Siva is speaking...'
-      : effectiveVoiceState === 'candidate-speaking'
-        ? 'Listening to you...'
-        : effectiveVoiceState === 'processing'
-          ? 'Preparing your next question...'
-          : effectiveVoiceState === 'listening'
-            ? 'Listening...'
-            : microphoneEnabled
-              ? 'Ready when you are'
-              : 'Voice is off — answer using the text composer'
+  const hasInterviewMessages = messages.some((item) => item.sender === 'user' || item.sender === 'ai')
+  const latestAiMessage = [...messages].reverse().find((item) => item.sender === 'ai')
+  const latestCandidateMessage = [...messages].reverse().find((item) => item.sender === 'user')
+  const latestAiText = latestAiMessage?.text?.trim() || ''
+  const displayedAiText = isStreaming
+    ? latestAiText
+    : interviewVoiceState === 'processing' || voiceState === 'processing'
+      ? 'Siva is preparing a question…'
+      : voiceState === 'speaking' || voiceState === 'candidate-speaking'
+        ? spokenTranscript || 'Siva is speaking…'
+        : latestAiText
+  const displayedCandidateText = voiceState === 'candidate-speaking'
+    ? partialTranscript
+    : partialTranscript || latestCandidateMessage?.text?.trim() || ''
 
-  if (!messages.some((item) => item.sender === 'user' || item.sender === 'ai')) {
+  if (!started && !ended && !hasInterviewMessages) {
+    if (screen === 'welcome') {
+      return (
+        <section className="interview-experience interview-welcome-screen" aria-label="Interview Mode welcome">
+          <div className="interview-welcome-visual">
+            <InterviewAvatar state="idle" />
+            <span className="interview-welcome-live"><span /> SIVA AI • READY</span>
+          </div>
+          <div className="interview-welcome-copy">
+            <span className="interview-eyebrow">YOUR PERSONAL AI INTERVIEWER</span>
+            <h1>Interview Mode</h1>
+            <p>Practice with a realistic mock interview. Siva will guide you through one question at a time and give you space to answer naturally.</p>
+            <ul className="interview-preparation-list">
+              <li>Find a quiet place</li>
+              <li>Allow microphone and camera permissions</li>
+              <li>Speak clearly and let Siva finish before answering</li>
+              <li>Answer naturally — there’s no need to memorize a script</li>
+              <li>The interview will ask one question at a time</li>
+            </ul>
+            <button type="button" className="interview-start-button" onClick={() => setScreen('setup')}>
+              Start Interview
+            </button>
+          </div>
+        </section>
+      )
+    }
+
     return (
-      <section className="interview-experience interview-welcome-screen" aria-label="Interview setup">
-        <InterviewAvatar state={effectiveVoiceState === 'idle' ? 'listening' : effectiveVoiceState} />
-        <span className="interview-eyebrow">YOUR PERSONAL AI INTERVIEWER</span>
-        <h1>Ready for your interview?</h1>
-        <p>Siva is ready to listen, ask thoughtful questions, and help you practice with confidence.</p>
-        <button type="button" className="interview-start-button" onClick={startInterview} disabled={isStreaming || starting}>
-          Start Interview
-        </button>
-        {notice && <p className="interview-notice" role="status">{notice}</p>}
+      <section className="interview-experience interview-setup-screen" aria-label="Interview setup">
+        <div className="interview-welcome-copy">
+          <span className="interview-eyebrow">PERSONALIZE YOUR PRACTICE</span>
+          <h1>Prepare your interview</h1>
+          <p>Choose the role and format you’d like to practice. Siva will take it from there.</p>
+          <form
+            className="interview-setup-form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (setup.targetRole.trim() && setup.experienceLevel && setup.interviewType && setup.difficulty) {
+                startInterview(true)
+              }
+            }}
+          >
+            <label>
+              <span>Target role</span>
+              <input
+                type="text"
+                value={setup.targetRole}
+                onChange={(event) => setSetup((current) => ({ ...current, targetRole: event.target.value }))}
+                placeholder="e.g. Frontend Developer"
+                autoComplete="organization-title"
+                required
+              />
+            </label>
+            <div className="interview-setup-options">
+              <label>
+                <span>Experience level</span>
+                <select
+                  value={setup.experienceLevel}
+                  onChange={(event) => setSetup((current) => ({ ...current, experienceLevel: event.target.value }))}
+                  required
+                >
+                  <option value="" disabled>Select level</option>
+                  <option value="Entry-level">Entry-level</option>
+                  <option value="Mid-level">Mid-level</option>
+                  <option value="Senior">Senior</option>
+                </select>
+              </label>
+              <label>
+                <span>Interview type</span>
+                <select
+                  value={setup.interviewType}
+                  onChange={(event) => setSetup((current) => ({ ...current, interviewType: event.target.value }))}
+                  required
+                >
+                  <option value="" disabled>Select type</option>
+                  <option value="Technical">Technical</option>
+                  <option value="HR">HR</option>
+                  <option value="Mixed">Mixed</option>
+                </select>
+              </label>
+              <label>
+                <span>Difficulty</span>
+                <select
+                  value={setup.difficulty}
+                  onChange={(event) => setSetup((current) => ({ ...current, difficulty: event.target.value }))}
+                  required
+                >
+                  <option value="" disabled>Select difficulty</option>
+                  <option value="Easy">Easy</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Hard">Hard</option>
+                </select>
+              </label>
+            </div>
+            <div className="interview-setup-actions">
+              <button type="button" className="interview-back-button" onClick={() => setScreen('welcome')}>Back</button>
+              <button type="submit" className="interview-start-button" disabled={isStreaming || starting || !setup.targetRole.trim() || !setup.experienceLevel || !setup.interviewType || !setup.difficulty}>
+                {starting ? 'Preparing interview…' : 'Begin interview'}
+              </button>
+            </div>
+          </form>
+        </div>
       </section>
     )
   }
 
+  const sivaCaption = effectiveVoiceState === 'speaking'
+    ? 'Interviewer • Speaking'
+    : effectiveVoiceState === 'processing'
+      ? 'Interviewer • Thinking'
+      : effectiveVoiceState === 'listening'
+        ? 'Interviewer • Listening'
+        : 'Interviewer'
+  const candidateCaption = effectiveVoiceState === 'candidate-speaking'
+    ? 'Candidate • Speaking'
+    : effectiveVoiceState === 'listening'
+      ? 'Candidate • Listening'
+      : effectiveVoiceState === 'settling'
+        ? 'Candidate • Getting ready'
+        : microphoneEnabled
+          ? 'Candidate • Mic ready'
+          : 'Candidate • Text mode'
+
   return (
-    <section className="interview-experience interview-live-experience" aria-label="Live interview">
+    <section className={`interview-experience interview-live-experience${ended ? ' interview-ended' : ''}`} aria-label="Live interview">
       <div className="interview-live-stage">
         <div className="interview-participants">
           <article className={`interview-participant interview-siva-participant interview-state-${effectiveVoiceState}`}>
-            <div className="interview-participant-heading"><span>SIVA AI</span><span className="interview-live-indicator" /></div>
+            <div className="interview-participant-heading"><span>SIVA AI</span><span className={`interview-live-indicator ${effectiveVoiceState === 'speaking' ? 'is-live' : ''}`} /></div>
             <div className="interview-participant-visual">
               <InterviewAvatar state={effectiveVoiceState} size="medium" />
+              <div className="interview-latest-message" aria-live="polite">
+                <p>{displayedAiText || (isStreaming ? 'Siva is preparing a question…' : 'Siva’s latest question will appear here.')}</p>
+              </div>
             </div>
             <div className="interview-participant-footer">
               <span className="interview-participant-name">Siva AI</span>
-              <span className="interview-participant-caption">{effectiveVoiceState === 'speaking' ? 'Speaking' : effectiveVoiceState === 'processing' ? 'Thinking' : 'Interviewer'}</span>
+              <span className="interview-participant-caption">{sivaCaption}</span>
             </div>
           </article>
 
           <article className={`interview-participant interview-candidate-participant ${effectiveVoiceState === 'candidate-speaking' ? 'interview-candidate-active' : ''}`}>
-            <div className="interview-participant-heading"><span>CANDIDATE</span><span className={`interview-live-indicator ${cameraEnabled ? 'is-live' : ''}`} /></div>
+            <div className="interview-participant-heading"><span>CANDIDATE</span><span className={`interview-live-indicator ${effectiveVoiceState === 'candidate-speaking' ? 'is-live' : ''}`} /></div>
             <div className="interview-candidate-video">
               {cameraEnabled ? (
                 <video ref={videoRef} autoPlay muted playsInline aria-label="Your camera preview" />
               ) : (
                 <div className="interview-camera-placeholder">
                   <span className="interview-candidate-avatar">Y</span>
-                  <span>{ended ? 'Camera off' : 'Camera preview unavailable'}</span>
+                  <span>{ended ? 'Camera off' : 'Camera is off'}</span>
                 </div>
               )}
-              {partialTranscript && <span className="interview-live-transcript">{partialTranscript}</span>}
+              <div className="interview-latest-message interview-candidate-message" aria-live="polite">
+                <p>{displayedCandidateText || 'Your latest answer will appear here.'}</p>
+              </div>
             </div>
             <div className="interview-participant-footer">
               <span className="interview-participant-name">You</span>
-              <span className="interview-participant-caption">{effectiveVoiceState === 'candidate-speaking' ? 'Speaking' : microphoneEnabled ? 'Mic ready' : 'Text mode'}</span>
+              <span className="interview-participant-caption">{candidateCaption}</span>
             </div>
           </article>
         </div>
 
-        <div className={`interview-live-status interview-status-${effectiveVoiceState}`} role="status" aria-live="polite">
-          <InterviewAvatar state={effectiveVoiceState} size="status" />
-          <span>{statusText}</span>
-        </div>
         {notice && <p className="interview-notice" role="status">{notice}</p>}
 
         {started && !ended ? (
@@ -245,14 +386,21 @@ export default function InterviewExperience({ messages, isStreaming, onSendMessa
               <PhoneOff size={17} /><span>End</span>
             </button>
           </div>
-        ) : !ended ? (
-          <button type="button" className="interview-start-button interview-resume-button" onClick={startInterview} disabled={isStreaming || starting}>
-            Start Interview
-          </button>
+        ) : ended ? (
+          <div className="interview-end-state" role="status">
+            <h2>Interview ended</h2>
+            <p>Your transcript is saved with this interview.</p>
+            <button type="button" className="interview-start-button interview-resume-button" onClick={() => startInterview()} disabled={isStreaming || starting}>
+              {starting ? 'Preparing interview…' : 'Resume Interview'}
+            </button>
+          </div>
         ) : (
-          <button type="button" className="interview-start-button interview-resume-button" onClick={startInterview} disabled={isStreaming || starting}>
-            Resume Interview
-          </button>
+          <div className="interview-resume-panel">
+            <p>Ready to continue? Your interview can be resumed at any time.</p>
+            <button type="button" className="interview-start-button interview-resume-button" onClick={() => startInterview()} disabled={isStreaming || starting}>
+              {starting ? 'Preparing interview…' : 'Resume Interview'}
+            </button>
+          </div>
         )}
       </div>
     </section>

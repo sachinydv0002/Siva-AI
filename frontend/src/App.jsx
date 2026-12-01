@@ -223,6 +223,7 @@ function WorkspaceApp({ pathname, navigate }) {
   }, [updateComposerAttachments])
   const [editingMessage, setEditingMessage] = useState(null)
   const [isStreaming, setIsStreaming] = useState(false)
+  const [interviewVoiceState, setInterviewVoiceState] = useState('idle')
   const [activeMessageAction, setActiveMessageAction] = useState(null)
   const [isActiveChatMenuOpen, setIsActiveChatMenuOpen] = useState(false)
   const [showScrollLatest, setShowScrollLatest] = useState(false)
@@ -1028,7 +1029,7 @@ function WorkspaceApp({ pathname, navigate }) {
     handleSelectChatRef.current = handleSelectChat
   }, [handleSelectChat])
 
-  async function sendMessage(textOverride, modeOverride, attachmentOverride, { focusComposer = true } = {}) {
+  async function sendMessage(textOverride, modeOverride, attachmentOverride, { focusComposer = true, hideUserMessage = false } = {}) {
     const userMessage = (
       typeof textOverride === 'string' ? textOverride : message
     ).trim()
@@ -1036,8 +1037,14 @@ function WorkspaceApp({ pathname, navigate }) {
       ? attachmentOverride
       : composerAttachments
     const chatId = activeChatIdRef.current ?? activeChat?.id
+    const selectedChat = chatsRef.current.find((chat) => chat.id === chatId)
 
-    if ((!userMessage && !selectedAttachments.length) || requestInProgressRef.current || !chatId) return
+    if (
+      (!userMessage && !selectedAttachments.length) ||
+      requestInProgressRef.current ||
+      !chatId ||
+      (selectedChat?.mode === 'interview' && (isStreaming || ['speaking', 'settling'].includes(interviewVoiceState)))
+    ) return
     setActiveMessageAction(null)
     const requestMessage = userMessage
       || 'Please analyze the attached file(s) and provide a helpful response.'
@@ -1047,7 +1054,6 @@ function WorkspaceApp({ pathname, navigate }) {
       size: file.size,
     }))
 
-    const selectedChat = chatsRef.current.find((chat) => chat.id === chatId)
     const isTemporaryChat = selectedChat?.temporary === true
     const guestHistory = !isSignedIn || isTemporaryChat
       ? (chatsRef.current.find((chat) => chat.id === chatId)?.messages ?? [])
@@ -1061,12 +1067,10 @@ function WorkspaceApp({ pathname, navigate }) {
     abortControllerRef.current = controller
 
     setMessage('')
+    if (selectedChat?.mode === 'interview') setInterviewVoiceState('processing')
 setIsStreaming(true)
 
-const currentChatMode =
-  chatsRef.current.find(
-    (chat) => chat.id === chatId
-  )?.mode
+const currentChatMode = selectedChat?.mode
 
 // Normal Chat = existing auto-scroll.
 // Interview Mode = response stream ke time page ko
@@ -1081,24 +1085,28 @@ shouldAutoScrollRef.current =
 
     updateChatMessages(chatId, (previous) => [
       ...previous,
-      { sender: 'user', text: userMessage, attachments: attachmentMetadata },
+      ...(!hideUserMessage
+        ? [{ sender: 'user', text: userMessage, attachments: attachmentMetadata }]
+        : []),
       { sender: 'ai', text: '' },
     ])
 
-    setChats((previous) =>
-      previous.map((chat) =>
-        chat.id === chatId && chat.title === 'New chat'
-          ? {
-            ...chat,
-            title:
-              (userMessage || attachmentMetadata[0]?.name || 'Attachment').length > 36
-                ? `${(userMessage || attachmentMetadata[0]?.name || 'Attachment').slice(0, 36)}…`
-                : userMessage || attachmentMetadata[0]?.name || 'Attachment',
-            updatedAt: Date.now(),
-          }
-          : chat,
-      ),
-    )
+    if (!hideUserMessage) {
+      setChats((previous) =>
+        previous.map((chat) =>
+          chat.id === chatId && chat.title === 'New chat'
+            ? {
+              ...chat,
+              title:
+                (userMessage || attachmentMetadata[0]?.name || 'Attachment').length > 36
+                  ? `${(userMessage || attachmentMetadata[0]?.name || 'Attachment').slice(0, 36)}…`
+                  : userMessage || attachmentMetadata[0]?.name || 'Attachment',
+              updatedAt: Date.now(),
+            }
+            : chat,
+        ),
+      )
+    }
 
     let responseCompleted = false
     try {
@@ -1233,7 +1241,7 @@ shouldAutoScrollRef.current =
   function submitComposer(event) {
     event?.preventDefault()
     const text = message.trim()
-    if ((!text && !composerAttachments.length) || isStreaming) return
+    if ((!text && !composerAttachments.length) || isStreaming || (activeView === 'interview' && ['speaking', 'settling'].includes(interviewVoiceState))) return
     sendMessage(text, undefined, composerAttachments)
   }
 
@@ -1251,7 +1259,9 @@ shouldAutoScrollRef.current =
   function handleKeyDown(event) {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
-    if (!isStreaming) sendMessage(message, undefined, composerAttachments)
+    if (!isStreaming && !(activeView === 'interview' && ['speaking', 'settling'].includes(interviewVoiceState))) {
+      sendMessage(message, undefined, composerAttachments)
+    }
     }
   }
 
@@ -1672,19 +1682,21 @@ shouldAutoScrollRef.current =
             <span>This chat isn't saved anywhere.</span>
           </div>
         )}
-        <section className="chat-box">
+        <section className={`chat-box ${activeView === 'interview' ? 'interview-chat-box' : ''} ${activeView === 'interview' && messages.some((item) => item.sender === 'user' || item.sender === 'ai') ? 'interview-chat-box-active' : ''}`}>
           <div
             className="messages-container"
             ref={messagesContainerRef}
             onScroll={handleMessagesScroll}
           >
-            <div className={`messages-content ${messages.length === 0 ? 'welcome-content' : ''}`}>
+            <div className={`messages-content ${messages.length === 0 ? 'welcome-content' : ''} ${activeView === 'interview' ? 'interview-content' : ''}`}>
               {activeView === 'interview' && (
                 <InterviewExperience
                   key={activeChat?.id}
                   messages={messages}
                   isStreaming={isStreaming}
                   onSendMessage={sendMessage}
+                  onVoiceStateChange={setInterviewVoiceState}
+                  interviewVoiceState={interviewVoiceState}
                 />
               )}
               {messages.length === 0 && activeView !== 'interview' ? (
@@ -1715,8 +1727,8 @@ shouldAutoScrollRef.current =
                     </button>
                   </div>
                 </div>
-              ) : messages.length > 0 ? (
-                <div className={`message-list ${activeView === 'interview' ? 'interview-transcript' : ''}`}>
+              ) : messages.length > 0 && activeView !== 'interview' ? (
+                <div className="message-list">
                   {messages.map((msg, index) => (
                     <div
                       className={`message-row ${msg.sender} ${activeMessageAction?.chatId === activeChat?.id && activeMessageAction?.index === index ? 'actions-visible' : ''}`}
@@ -1863,7 +1875,7 @@ shouldAutoScrollRef.current =
             </div>
           </div>
 
-          {showScrollLatest && messages.length > 0 && (
+          {showScrollLatest && messages.length > 0 && activeView !== 'interview' && (
             <button
               type="button"
               className="scroll-latest-button"
@@ -1889,10 +1901,17 @@ shouldAutoScrollRef.current =
             />
             <textarea
               ref={textareaRef}
-              placeholder="Ask Siva anything..."
+              placeholder={activeView === 'interview'
+                ? isStreaming
+                  ? 'Siva is preparing a question…'
+                  : ['speaking', 'settling'].includes(interviewVoiceState)
+                    ? 'Wait for Siva to finish speaking…'
+                    : 'Type an answer or use your microphone…'
+                : 'Ask Siva anything...'}
               value={message}
               onChange={handleChange}
               onKeyDown={handleKeyDown}
+              disabled={activeView === 'interview' && (isStreaming || ['speaking', 'settling'].includes(interviewVoiceState))}
               onFocus={() => {
                 if (!mobileKeyboardOpenRef.current) {
                   keyboardBaselineHeightRef.current = window.visualViewport?.height ?? window.innerHeight
@@ -1925,7 +1944,7 @@ shouldAutoScrollRef.current =
               <button
                 type="submit"
                 className="composer-send-button"
-                disabled={!message.trim() && !composerAttachments.length}
+                disabled={(!message.trim() && !composerAttachments.length) || (activeView === 'interview' && ['speaking', 'settling'].includes(interviewVoiceState))}
                 aria-label="Send message"
               >
                 <ArrowUp size={19} />

@@ -43,7 +43,6 @@ const features = [
   { Icon: Zap, title: 'Fast AI assistance', detail: 'A FastAPI backend connects your conversations to Google Gemini.' },
 ]
 
-const workflow = ['Choose role', 'AI interviewer', 'Answer questions', 'Get feedback', 'Improve']
 const composerSuggestions = [
   'Ask Siva anything...',
   'Explain recursion in simple words',
@@ -348,8 +347,8 @@ function LandingNavbar({
                 triggerRef={mobileAccountTriggerRef}
               />
             ) : <a className="landing-nav-login" href="/sign-in">Log in</a>}
-            <button className="landing-button primary" type="button" onClick={() => { setMenuOpen(false); onStart('chat') }}>
-              Get started <ArrowRight size={16} />
+            <button className="landing-button primary" type="button" onClick={() => { setMenuOpen(false); onStart('interview') }}>
+              Start Interview <ArrowRight size={16} />
             </button>
           </div>
         </div>
@@ -364,8 +363,8 @@ function LandingNavbar({
               triggerRef={desktopAccountTriggerRef}
             />
           ) : <a className="landing-nav-login" href="/sign-in">Log in</a>}
-          <button className="landing-button primary" type="button" onClick={() => onStart('chat')}>
-            Get started <ArrowRight size={16} />
+          <button className="landing-button primary" type="button" onClick={() => onStart('interview')}>
+            Start Interview <ArrowRight size={16} />
           </button>
         </div>
         <button
@@ -400,7 +399,7 @@ function LandingNavbar({
   )
 }
 
-function HeroSection({ onSend, attachments, onAttachmentsChange, textareaRef }) {
+function HeroSection({ onStart, onSend, attachments, onAttachmentsChange, textareaRef }) {
   return (
     <section className="landing-hero landing-container" aria-labelledby="hero-title">
       <div className="landing-hero-copy">
@@ -413,6 +412,9 @@ function HeroSection({ onSend, attachments, onAttachmentsChange, textareaRef }) 
           onAttachmentsChange={onAttachmentsChange}
           textareaRef={textareaRef}
         />
+        <button className="landing-button secondary landing-hero-interview-cta" type="button" onClick={() => onStart('interview')}>
+          Start Interview <ArrowRight size={16} />
+        </button>
         <p className="landing-composer-note"><LockKeyhole size={13} /> Chat as a guest, or sign in to save history</p>
         <a className="landing-scroll-hint" href="#experiences">Discover Siva-AI <ArrowDown size={14} /></a>
       </div>
@@ -478,7 +480,7 @@ function ExperienceCards({ onStart }) {
             <h3>Interview Mode</h3>
             <h4>Prepare for your next interview</h4>
             <p>Practice interview questions, improve your answers, and prepare for real-world interviews with AI.</p>
-            <button className="landing-text-link pink-link" type="button" onClick={() => onStart('interview')}>Explore Interview Mode <ArrowRight size={16} /></button>
+            <button className="landing-text-link pink-link" type="button" onClick={() => onStart('interview')}>Start Interview <ArrowRight size={16} /></button>
           </article>
         </div>
       </div>
@@ -535,47 +537,49 @@ function BeforeAfterSection() {
   )
 }
 
+function InterviewPreview() {
+  return (
+    <div className="interview-preview" aria-label="Preview of a live Siva AI interview">
+      <div className="interview-preview-heading">
+        <span><i /> LIVE INTERVIEW PREVIEW</span>
+        <span>VOICE + VIDEO</span>
+      </div>
+      <div className="interview-preview-stage">
+        <article className="interview-preview-person preview-siva">
+          <div className="interview-preview-avatar">🔱<i /></div>
+          <span className="interview-preview-name">Siva AI</span>
+          <span className="interview-preview-caption"><i /> Speaking</span>
+        </article>
+        <span className="interview-preview-connection" aria-hidden="true"><AudioLines size={17} /></span>
+        <article className="interview-preview-person preview-candidate">
+          <div className="interview-preview-avatar"><UserRound size={28} /><i /></div>
+          <span className="interview-preview-name">You</span>
+          <span className="interview-preview-caption"><i /> Listening</span>
+        </article>
+      </div>
+      <div className="interview-preview-message">
+        <span>“Tell me about a project you’re proud of.”</span>
+        <div className="interview-preview-wave" aria-hidden="true">
+          {Array.from({ length: 19 }, (_, index) => <i key={index} />)}
+        </div>
+      </div>
+      <div className="interview-preview-footer"><span><i /> Siva is speaking</span><span>Question 01</span></div>
+    </div>
+  )
+}
+
 function InterviewSection({ onStart }) {
   return (
     <section className="landing-section landing-interview" id="interview">
       <div className="landing-container interview-showcase">
         <div className="interview-showcase-copy">
-          <span className="landing-eyebrow">A dedicated experience</span>
-          <h2>Your AI<br /><em>Interview Partner</em></h2>
-          <p>Prepare for interviews with a dedicated AI experience designed to help you practise, improve, and build confidence.</p>
-          <button className="landing-button primary" type="button" onClick={() => onStart('interview')}>Explore Interview Mode <ArrowRight size={16} /></button>
+          <span className="landing-eyebrow">Meet your AI interviewer</span>
+          <h2>Practice interviews<br /><em>with Siva AI</em></h2>
+          <p>Talk naturally with an AI interviewer and practise real interview conversations. Get comfortable answering questions, one turn at a time.</p>
+          <button className="landing-button primary" type="button" onClick={() => onStart('interview')}>Start Interview <ArrowRight size={16} /></button>
+          <div className="interview-showcase-benefits"><span><i /> Voice-led practice</span><span><i /> Resume any time</span></div>
         </div>
-        <div className="interview-workflow" aria-label="Interview preparation workflow">
-          <div className="workflow-line" />
-          {workflow.map((step, index) => (
-            <div className={`workflow-step ${index === 2 ? 'current' : ''}`} key={step}>
-              <span className="workflow-step-number">{String(index + 1).padStart(2, '0')}</span>
-              <span className="workflow-step-dot">{index === 2 ? <Sparkles size={14} /> : <span />}</span>
-              <strong>{step}</strong>
-              {index === 2 && <small>Practice at your own pace</small>}
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  )
-}
-
-function VoiceComingSoon() {
-  return (
-    <section className="landing-container landing-voice">
-      <div className="voice-panel">
-        <div className="voice-panel-copy">
-          <span className="landing-eyebrow">Coming next</span>
-          <h2>Voice-Based Interviews</h2>
-          <p>Experience a more realistic interview environment with voice interaction and AI-powered conversation.</p>
-          <span className="coming-soon-pill"><span /> Coming soon</span>
-        </div>
-        <div className="voice-visual" aria-hidden="true">
-          <span className="voice-ring ring-outer" /><span className="voice-ring ring-middle" /><span className="voice-ring ring-inner" />
-          <span className="voice-mic"><Mic size={23} /></span>
-          <i className="voice-wave wave-one" /><i className="voice-wave wave-two" /><i className="voice-wave wave-three" />
-        </div>
+        <InterviewPreview />
       </div>
     </section>
   )
@@ -710,7 +714,7 @@ function FinalCTA({ onStart }) {
         <p>Learn. Practice. Build. Prepare.</p>
         <div className="final-cta-actions">
           <button className="landing-button primary" type="button" onClick={() => onStart('chat')}>Start with Siva-AI <ArrowRight size={16} /></button>
-          <button className="landing-button secondary" type="button" onClick={() => onStart('interview')}>Try Interview Mode <ArrowRight size={16} /></button>
+          <button className="landing-button secondary" type="button" onClick={() => onStart('interview')}>Start Interview <ArrowRight size={16} /></button>
         </div>
         <span className="final-cta-orbit cta-orbit-one" /><span className="final-cta-orbit cta-orbit-two" />
       </div>
@@ -780,6 +784,7 @@ export default function LandingPage({
       />
       <main>
         <HeroSection
+          onStart={onStart}
           onSend={onSend}
           attachments={attachments}
           onAttachmentsChange={onAttachmentsChange}
@@ -790,7 +795,6 @@ export default function LandingPage({
         <FeaturesSection />
         <BeforeAfterSection />
         <InterviewSection onStart={onStart} />
-        <VoiceComingSoon />
         <DemoSection />
         <PrivacySection />
         <WhySivaSection />

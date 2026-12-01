@@ -129,6 +129,7 @@
   opacity: 1;
 }.landing-composer-note { display: flex; align-items: center; gap: 7px; margin: 11px 0 0 5px; color: #898586; font-size: 10px; }
 .landing-composer-note svg { color: var(--landing-pink); }
+.landing-hero-interview-cta { min-height: 39px; margin-top: 16px; padding: 0 13px; font-size: 10px; }
 .landing-scroll-hint { display: inline-flex; align-items: center; gap: 8px; margin-top: 36px; color: #b6b1b2; font-size: 11px; transition: color .18s ease; }
 .landing-scroll-hint:hover { color: var(--landing-coral); }
 .landing-scroll-hint svg { color: var(--landing-coral); }
@@ -243,6 +244,49 @@
 .workflow-step.current strong { color: #f3edeb; }
 .workflow-step small { grid-column: 3; margin-top: -19px; color: #9c9697; font-size: 9px; }
 
+.interview-preview {
+  position: relative;
+  min-width: 0;
+  padding: 17px;
+  border: 1px solid rgba(242, 196, 206, .2);
+  border-radius: 24px;
+  background: radial-gradient(ellipse at 50% 35%, rgba(245, 143, 124, .11), transparent 60%), linear-gradient(145deg, rgba(61, 58, 64, .88), rgba(31, 30, 35, .96));
+  box-shadow: 0 28px 75px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .09), 0 0 52px rgba(245, 143, 124, .06);
+  transform: perspective(1100px) rotateY(-5deg) rotateX(2deg);
+}
+.interview-preview-heading,
+.interview-preview-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #928b8e; font-size: 8px; font-weight: 700; letter-spacing: 1px; }
+.interview-preview-heading > span:first-child,
+.interview-preview-caption,
+.interview-preview-footer > span:first-child { display: inline-flex; align-items: center; gap: 7px; }
+.interview-preview-heading i,
+.interview-preview-caption i,
+.interview-preview-footer i,
+.interview-showcase-benefits i { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: var(--landing-coral); box-shadow: 0 0 10px rgba(245, 143, 124, .65); }
+.interview-preview-stage { display: grid; grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr); align-items: center; gap: 9px; margin: 18px 0 12px; }
+.interview-preview-person { display: flex; min-width: 0; min-height: 178px; flex-direction: column; align-items: center; justify-content: center; gap: 8px; overflow: hidden; border: 1px solid rgba(255, 255, 255, .12); border-radius: 15px; background: radial-gradient(ellipse at 50% 36%, rgba(245, 143, 124, .15), transparent 65%), #29272d; }
+.preview-candidate { background: radial-gradient(ellipse at 50% 36%, rgba(153, 170, 197, .15), transparent 65%), #25252c; }
+.interview-preview-avatar { position: relative; display: grid; width: 74px; height: 74px; place-items: center; border: 1px solid rgba(242, 196, 206, .26); border-radius: 25px; background: linear-gradient(145deg, rgba(245, 143, 124, .22), rgba(242, 196, 206, .07)); color: #f4d0d0; font-size: 37px; box-shadow: 0 0 35px rgba(245, 143, 124, .12); animation: interview-preview-pulse 2.4s ease-in-out infinite; }
+.interview-preview-avatar > i { position: absolute; right: -3px; bottom: -3px; width: 12px; height: 12px; border: 2px solid #302d33; border-radius: 50%; background: var(--landing-coral); }
+.preview-candidate .interview-preview-avatar { width: 74px; height: 74px; border-color: rgba(195, 207, 228, .2); border-radius: 50%; background: linear-gradient(145deg, rgba(150, 172, 201, .23), rgba(150, 172, 201, .06)); color: #d3d9e3; animation-delay: .6s; }
+.preview-candidate .interview-preview-avatar > i { background: #e5a89d; }
+.interview-preview-name { color: #f0ebea; font-size: 10px; font-weight: 650; }
+.interview-preview-caption { color: #c4b8ba; font-size: 8px; }
+.interview-preview-caption i { width: 5px; height: 5px; }
+.preview-candidate .interview-preview-caption i { background: #b7c7d9; box-shadow: 0 0 8px rgba(183, 199, 217, .45); }
+.interview-preview-connection { display: grid; width: 27px; height: 27px; place-items: center; border: 1px solid rgba(242, 196, 206, .2); border-radius: 50%; color: var(--landing-pink); background: rgba(242, 196, 206, .07); }
+.interview-preview-message { display: flex; min-height: 49px; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 11px; border: 1px solid rgba(255, 255, 255, .09); border-radius: 11px; background: rgba(16, 15, 19, .45); color: #e8dfdf; font-size: 9px; line-height: 1.5; }
+.interview-preview-wave { display: flex; height: 20px; flex: 0 0 auto; align-items: center; gap: 2px; }
+.interview-preview-wave i { width: 2px; height: 6px; border-radius: 4px; background: var(--landing-coral); opacity: .8; animation: interview-preview-wave 850ms ease-in-out infinite alternate; }
+.interview-preview-wave i:nth-child(3n) { animation-delay: 180ms; }.interview-preview-wave i:nth-child(3n + 1) { animation-delay: 360ms; }
+.interview-preview-footer { padding: 12px 2px 0; font-size: 7px; letter-spacing: .7px; }
+.interview-preview-footer > span:first-child { color: #e6c6c6; }
+.interview-showcase-benefits { display: flex; flex-wrap: wrap; gap: 15px; margin-top: 18px; color: #aaa4a6; font-size: 9px; }
+.interview-showcase-benefits span { display: inline-flex; align-items: center; gap: 7px; }
+.interview-showcase-benefits i { width: 5px; height: 5px; }
+@keyframes interview-preview-pulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 26px rgba(245, 143, 124, .09); } 50% { transform: scale(1.045); box-shadow: 0 0 39px rgba(245, 143, 124, .2); } }
+@keyframes interview-preview-wave { from { height: 5px; opacity: .55; } to { height: 18px; opacity: 1; } }
+
 .landing-voice { padding-top: 78px; }
 .voice-panel { position: relative; display: grid; min-height: 260px; grid-template-columns: 1fr 250px; align-items: center; gap: 30px; overflow: hidden; padding: 31px 48px; border: 1px solid rgba(255,255,255,.1); border-radius: 24px; background: linear-gradient(110deg, rgba(255,255,255,.045), rgba(242,196,206,.035)); box-shadow: inset 0 1px 0 rgba(255,255,255,.05); }
 .voice-panel-copy { position: relative; z-index: 1; max-width: 580px; }
@@ -340,7 +384,9 @@
   .hero-float-top { left: 2%; }.hero-float-bottom { right: 1%; }
   .landing-highlight { gap: 9px; padding: 16px 12px; }
   .landing-highlight-icon { width: 32px; height: 32px; }
-  .interview-showcase { gap: 55px; }
+  .interview-showcase { gap: 38px; }
+  .interview-preview { padding: 14px; }
+  .interview-preview-person { min-height: 160px; }
   .privacy-panel { gap: 38px; padding: 39px; }
   .landing-section { padding-top: 82px; padding-bottom: 82px; }
 }
@@ -421,13 +467,21 @@
   .interview-showcase { grid-template-columns: minmax(0,1fr); gap: 31px; }
   .interview-showcase-copy h2 { font-size: 44px; letter-spacing: -2px; }
   .interview-showcase-copy p { font-size: 11px; }
+  .interview-showcase-copy .landing-button { width: 100%; }
+  .interview-showcase-benefits { justify-content: center; }
+  .interview-preview { padding: 12px; border-radius: 19px; transform: none; }
+  .interview-preview-stage { grid-template-columns: minmax(0, 1fr) 22px minmax(0, 1fr); gap: 6px; margin: 13px 0 9px; }
+  .interview-preview-person { min-height: 145px; border-radius: 12px; }
+  .interview-preview-avatar,
+  .preview-candidate .interview-preview-avatar { width: 60px; height: 60px; border-radius: 20px; font-size: 31px; }
+  .preview-candidate .interview-preview-avatar { border-radius: 50%; }
+  .interview-preview-connection { width: 22px; height: 22px; }
+  .interview-preview-connection svg { width: 14px; height: 14px; }
+  .interview-preview-message { font-size: 8px; }
   .workflow-step { min-height: 57px; grid-template-columns: 29px 43px 1fr; gap: 8px; }
   .workflow-line { left: 21px; }
   .workflow-step-dot { width: 30px; height: 30px; }
   .workflow-step strong { font-size: 11px; }
-  .voice-panel { min-height: 0; grid-template-columns: minmax(0,1fr) 110px; gap: 4px; padding: 22px 17px; border-radius: 19px; }
-  .voice-panel h2 { font-size: 23px; letter-spacing: -.8px; }
-  .voice-panel p { font-size: 9px; line-height: 1.65; }
   .voice-visual { width: 105px; height: 105px; }
   .ring-outer { width: 102px; height: 102px; }.ring-middle { width: 75px; height: 75px; }.ring-inner { width: 50px; height: 50px; }
   .voice-mic { width: 37px; height: 37px; border-radius: 13px; }.voice-mic svg { width: 18px; height: 18px; }

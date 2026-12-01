@@ -27,7 +27,7 @@ body,
   width: 100%;
   min-width: 320px;
   height: 100%;
-  margin: 0;
+  margin: 0 0 max(8px, env(safe-area-inset-bottom));
 }
 body { overflow: hidden; background: var(--app-bg); color: var(--app-text); }
 button,
@@ -436,6 +436,26 @@ textarea:focus-visible { outline: 2px solid var(--app-coral); outline-offset: 3p
 .messages-container::-webkit-scrollbar-thumb { border-radius: 99px; background: rgba(242, 196, 206, .2); }
 .messages-container::-webkit-scrollbar-track { background: transparent; }
 .messages-content { width: min(100%, 1000px); min-height: 100%; margin: 0 auto; padding: 0 28px; }
+.messages-content.interview-content { display: flex; width: 100%; max-width: none; flex-direction: column; justify-content: center; padding: 0 clamp(14px, 2.4vw, 36px); }
+.interview-chat-box .messages-container { overflow: hidden; }
+.interview-chat-box .messages-content.interview-content { height: 100%; min-height: 0; padding: var(--workspace-topbar-height, 70px) clamp(8px, 1.4vw, 20px) 0; }
+.interview-chat-box:not(.interview-chat-box-active) .input-area { display: none; }
+.interview-chat-box-active .input-area {
+  position: relative;
+  z-index: 12;
+  bottom: auto;
+  left: auto;
+  flex: 0 0 auto;
+  align-self: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "message send";
+  width: min(calc(100% - 32px), 760px);
+  margin: 0 0 max(8px, env(safe-area-inset-bottom));
+  transform: none;
+}
+.interview-chat-box-active .input-area > :first-child,
+.interview-chat-box-active .input-area .composer-mic-button { display: none; }
+.interview-chat-box-active .input-area textarea { grid-area: message; }
 .messages-content.welcome-content { display: flex; flex-direction: column; }
 .welcome { display: flex; min-height: 100%; flex-direction: column; align-items: center; justify-content: center; padding: 40px 0 56px; text-align: center; }
 .messages-content.welcome-content > .welcome { flex: 1; min-height: 0; }
@@ -740,6 +760,19 @@ textarea:focus-visible { outline: 2px solid var(--app-coral); outline-offset: 3p
   .app .messages-container { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
   .app .messages-container::-webkit-scrollbar { display: none; }
   .app .messages-content { display: block; width: 100%; min-height: 100%; padding: 0 15px; }
+  .app .messages-content.interview-content { display: flex; height: 100%; min-height: 0; padding: var(--workspace-topbar-height, 62px) 6px 0; }
+  .app .interview-chat-box-active .input-area {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "message send";
+    bottom: auto;
+    left: auto;
+    flex: 0 0 auto;
+    align-self: center;
+    width: calc(100% - 20px);
+    margin: 0 0 max(6px, env(safe-area-inset-bottom));
+    transform: none;
+  }
   .app .messages-content.welcome-content { display: flex; flex-direction: column; }
   .app .message-list { display: flex; width: 100%; max-width: 100%; gap: 19px; margin: 0; padding: calc(var(--workspace-topbar-height) + 8px) 0 22px; }
   .app .main-workspace.temporary-chat-active .message-list { padding-top: 24px; }
