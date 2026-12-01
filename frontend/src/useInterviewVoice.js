@@ -166,6 +166,7 @@ export default function useInterviewVoice({
 
   const finalTranscriptRef = useRef('')
   const interimTranscriptRef = useRef('')
+  const processedFinalResultIdsRef = useRef(new Set())
 
   const recognitionGenerationRef = useRef(0)
   const recognitionStartedAtRef = useRef(0)
@@ -562,6 +563,7 @@ export default function useInterviewVoice({
 
     finalTranscriptRef.current = ''
     interimTranscriptRef.current = ''
+    processedFinalResultIdsRef.current.clear()
 
     setPartialTranscript('')
     setVoiceState('processing')
@@ -808,8 +810,14 @@ export default function useInterviewVoice({
         if (!transcript) continue
 
         if (result.isFinal) {
-          if (processedFinalIndexes.has(index)) continue
+          const resultId = `${index}:${normalizeWords(transcript).join(' ')}`
+          if (
+            processedFinalIndexes.has(index) ||
+            processedFinalResultIdsRef.current.has(resultId)
+          ) continue
+
           processedFinalIndexes.add(index)
+          processedFinalResultIdsRef.current.add(resultId)
           appendFinalTranscript(transcript)
           receivedFinalTranscript = true
         } else {
@@ -1248,6 +1256,7 @@ export default function useInterviewVoice({
 
     finalTranscriptRef.current = ''
     interimTranscriptRef.current = ''
+    processedFinalResultIdsRef.current.clear()
 
     restartAttemptsRef.current = 0
 
@@ -1304,6 +1313,7 @@ export default function useInterviewVoice({
 
       finalTranscriptRef.current = ''
       interimTranscriptRef.current = ''
+      processedFinalResultIdsRef.current.clear()
 
       clearSpeechTimers()
 
@@ -1347,6 +1357,7 @@ export default function useInterviewVoice({
     speechEndedRef.current = false
     finalTranscriptRef.current = ''
     interimTranscriptRef.current = ''
+    processedFinalResultIdsRef.current.clear()
     clearSpeechTimers()
     setPartialTranscript('')
 
@@ -1401,6 +1412,7 @@ export default function useInterviewVoice({
 
     finalTranscriptRef.current = ''
     interimTranscriptRef.current = ''
+    processedFinalResultIdsRef.current.clear()
 
     setMicrophoneState(false)
     setPartialTranscript('')
@@ -1475,6 +1487,7 @@ export default function useInterviewVoice({
 
     finalTranscriptRef.current = ''
     interimTranscriptRef.current = ''
+    processedFinalResultIdsRef.current.clear()
 
     setPartialTranscript('')
 
