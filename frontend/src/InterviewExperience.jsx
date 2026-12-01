@@ -123,7 +123,6 @@ export default function InterviewExperience({ chatId, messages, isStreaming, onS
     speakerEnabled,
     voiceState,
     partialTranscript,
-    spokenTranscript,
     setVoiceState,
     notice,
     setNotice,
@@ -390,13 +389,11 @@ export default function InterviewExperience({ chatId, messages, isStreaming, onS
   const latestAiMessage = [...messages].reverse().find((item) => item.sender === 'ai')
   const latestCandidateMessage = [...messages].reverse().find((item) => item.sender === 'user')
   const latestAiText = latestAiMessage?.text?.trim() || ''
-  const displayedAiText = isStreaming
-    ? latestAiText
-    : interviewVoiceState === 'processing' || voiceState === 'processing'
+  const displayedAiText = latestAiText || (
+    isStreaming || interviewVoiceState === 'processing' || voiceState === 'processing'
       ? 'Siva is preparing a question…'
-      : voiceState === 'speaking' || voiceState === 'candidate-speaking'
-        ? spokenTranscript || 'Siva is speaking…'
-        : latestAiText
+      : 'Siva’s latest question will appear here.'
+  )
   const displayedCandidateText = voiceState === 'candidate-speaking'
     ? partialTranscript
     : partialTranscript || latestCandidateMessage?.text?.trim() || ''

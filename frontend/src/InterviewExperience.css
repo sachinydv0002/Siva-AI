@@ -470,29 +470,26 @@
   right: 0;
   bottom: 0;
   left: 0;
-  display: flex;
+  display: block;
   min-height: 62px;
-  max-height: 45%;
-  align-items: flex-end;
+  max-height: 100%;
   margin: 0;
   padding: 24px 15px 12px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 0;
   border-radius: 0 0 14px 14px;
   background: linear-gradient(180deg, transparent, rgba(10, 9, 12, .78) 44%, rgba(10, 9, 12, .94));
 }
 
 .interview-latest-message p {
-  display: -webkit-box;
   width: 100%;
-  max-height: 4.5em;
   margin: 0;
-  overflow: hidden;
   color: #f0e9e9;
   font-size: clamp(11px, 1.05vw, 14px);
   line-height: 1.5;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  overflow-wrap: anywhere;
 }
 
 .interview-candidate-message p { color: #e3dcdf; }
@@ -627,8 +624,8 @@
   .interview-candidate-video { margin: 3px 6px; border-radius: 11px; }
   .interview-avatar-medium { width: clamp(82px, 20vw, 125px); height: clamp(82px, 20vw, 125px); }
   .interview-avatar-medium .interview-avatar-core { font-size: 36px; }
-  .interview-latest-message { min-height: 46px; max-height: 52%; padding: 19px 10px 8px; border-radius: 0 0 11px 11px; }
-  .interview-latest-message p { max-height: 3em; font-size: 10px; -webkit-line-clamp: 2; }
+  .interview-latest-message { min-height: 46px; padding: 19px 10px 8px; border-radius: 0 0 11px 11px; }
+  .interview-latest-message p { font-size: 10px; }
   .interview-participant-footer { gap: 6px; padding: 4px 10px 7px; }
   .interview-participant-name { font-size: 9px; }
   .interview-participant-caption { font-size: 8px; }
