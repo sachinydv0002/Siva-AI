@@ -123,6 +123,9 @@ export default function InterviewExperience({ chatId, messages, isStreaming, onS
     speakerEnabled,
     voiceState,
     partialTranscript,
+    visibleSpokenText,
+    speechRevealActive,
+    speechResponseText,
     setVoiceState,
     notice,
     setNotice,
@@ -334,6 +337,7 @@ export default function InterviewExperience({ chatId, messages, isStreaming, onS
       }
 
       const result = await response.json()
+      if (!mountedRef.current) return
       const { claim_token: claimToken, ...report } = result
       if (!isSignedIn && report.id && claimToken) {
         const stored = saveGuestClaimToken(report.id, claimToken)
@@ -353,10 +357,12 @@ export default function InterviewExperience({ chatId, messages, isStreaming, onS
       }
     } catch (error) {
       console.error('Unable to generate interview performance report:', error)
-      setAnalysisError(error.message || 'Interview analysis failed. Please try again.')
+      if (mountedRef.current) {
+        setAnalysisError(error.message || 'Interview analysis failed. Please try again.')
+      }
     } finally {
       analysisInProgressRef.current = false
-      setAnalysisLoading(false)
+      if (mountedRef.current) setAnalysisLoading(false)
     }
   }
 
@@ -389,11 +395,21 @@ export default function InterviewExperience({ chatId, messages, isStreaming, onS
   const latestAiMessage = [...messages].reverse().find((item) => item.sender === 'ai')
   const latestCandidateMessage = [...messages].reverse().find((item) => item.sender === 'user')
   const latestAiText = latestAiMessage?.text?.trim() || ''
-  const displayedAiText = latestAiText || (
-    isStreaming || interviewVoiceState === 'processing' || voiceState === 'processing'
-      ? 'Siva is preparing a question…'
-      : 'Siva’s latest question will appear here.'
+  const isRevealingLatestResponse = !isStreaming
+    && speechRevealActive
+    && speechResponseText === latestAiText
+  const isGeneratingOrSpeaking = (
+    isStreaming
+    || interviewVoiceState === 'processing'
+    || voiceState === 'processing'
+    || voiceState === 'speaking'
+    || isRevealingLatestResponse
   )
+  const displayedAiText = isGeneratingOrSpeaking
+    ? isRevealingLatestResponse && visibleSpokenText
+      ? visibleSpokenText
+      : 'Siva is preparing a question.'
+    : latestAiText || 'Siva’s latest question will appear here.'
   const displayedCandidateText = voiceState === 'candidate-speaking'
     ? partialTranscript
     : partialTranscript || latestCandidateMessage?.text?.trim() || ''

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 function getSpeechRecognition() {
   if (typeof window === 'undefined') return null
@@ -56,6 +56,25 @@ export default function useSpeechInput({ value, onChange, language = 'en-IN' }) 
       }
     }
   }
+
+  const cancelListening = useCallback(() => {
+    const recognition = recognitionRef.current
+    startRequestedRef.current = false
+    preserveLastFinalRef.current = false
+    recognizedTextRef.current = ''
+    setListening(false)
+    if (!recognition) return
+
+    intentionalStopRef.current = recognition
+    recognitionRef.current = null
+    try {
+      recognition.abort()
+    } catch (error) {
+      if (error.name !== 'InvalidStateError') {
+        console.error('Unable to abort speech recognition:', error)
+      }
+    }
+  }, [])
 
   function startListening() {
     const Recognition = getSpeechRecognition()
@@ -195,5 +214,5 @@ export default function useSpeechInput({ value, onChange, language = 'en-IN' }) 
     }
   }, [])
 
-  return { listening, notice, setNotice, startListening, stopListening, toggleListening }
+  return { listening, notice, setNotice, startListening, stopListening, cancelListening, toggleListening }
 }

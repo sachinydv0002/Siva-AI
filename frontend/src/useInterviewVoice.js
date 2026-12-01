@@ -118,7 +118,9 @@ export default function useInterviewVoice({
   const [speakerEnabled, setSpeakerEnabled] = useState(true)
   const [voiceState, setVoiceState] = useState('idle')
   const [partialTranscript, setPartialTranscript] = useState('')
-  const [spokenTranscript, setSpokenTranscript] = useState('')
+  const [visibleSpokenText, setVisibleSpokenText] = useState('')
+  const [speechRevealActive, setSpeechRevealActive] = useState(false)
+  const [speechResponseText, setSpeechResponseText] = useState('')
   const [notice, setNotice] = useState('')
 
   const recognitionRef = useRef(null)
@@ -1036,6 +1038,7 @@ export default function useInterviewVoice({
   }
 
   function speakResponse(text) {
+    const fullResponse = typeof text === 'string' ? text : ''
     const cleanText = toSpokenText(text)
 
     if (
@@ -1043,6 +1046,9 @@ export default function useInterviewVoice({
       !window.speechSynthesis ||
       !window.SpeechSynthesisUtterance
     ) {
+      setVisibleSpokenText(fullResponse)
+      setSpeechRevealActive(false)
+      setSpeechResponseText(fullResponse.trim())
       setNotice(
         'Text-to-speech is not supported in this browser. You can continue with text or enable speech recognition.'
       )
@@ -1059,6 +1065,10 @@ export default function useInterviewVoice({
       return
     }
 
+    setVisibleSpokenText('')
+    setSpeechRevealActive(true)
+    setSpeechResponseText(fullResponse.trim())
+
     function startSpeech() {
       if (
         !sessionActiveRef.current ||
@@ -1066,12 +1076,15 @@ export default function useInterviewVoice({
         !speakerEnabledRef.current
       ) {
         sivaSpeakingRef.current = false
+        if (speakerEnabledRef.current === false && sessionActiveRef.current && !endedRef.current) {
+          setVisibleSpokenText(fullResponse)
+          setSpeechRevealActive(false)
+        }
         startListeningAfterTtsSettles()
         return
       }
 
       cancelSpeech()
-      setSpokenTranscript('')
 
       sivaSpeakingRef.current = true
 
@@ -1104,11 +1117,12 @@ export default function useInterviewVoice({
       function finishSpeech() {
         currentUtteranceRef.current = null
         sivaSpeakingRef.current = false
-        setSpokenTranscript(cleanText)
         stopBargeInMonitor()
         releaseMicrophoneCapture()
 
         if (!sessionActiveRef.current || endedRef.current) return
+        setVisibleSpokenText(fullResponse)
+        setSpeechRevealActive(false)
 
         if (microphoneEnabledRef.current && shouldListenRef.current) {
           setVoiceState('settling')
@@ -1123,6 +1137,10 @@ export default function useInterviewVoice({
         sivaSpeakingRef.current = false
         stopBargeInMonitor()
         releaseMicrophoneCapture()
+        if (mountedRef.current && sessionActiveRef.current && !endedRef.current) {
+          setVisibleSpokenText(fullResponse)
+          setSpeechRevealActive(false)
+        }
 
         if (event.error !== 'canceled' && event.error !== 'interrupted') {
           setNotice(
@@ -1150,13 +1168,15 @@ export default function useInterviewVoice({
         utterance.lang = language
         if (voice) utterance.voice = voice
         currentUtteranceRef.current = utterance
+        let lastVisibleCharIndex = 0
 
         utterance.onstart = () => {
           if (currentUtteranceRef.current !== utterance || endedRef.current) return
           sivaSpeakingRef.current = true
           setVoiceState('speaking')
           const initialWords = chunk.split(/\s+/).slice(0, 4).join(' ')
-          setSpokenTranscript([prefix, initialWords].filter(Boolean).join(' '))
+          lastVisibleCharIndex = initialWords.length
+          setVisibleSpokenText([prefix, initialWords].filter(Boolean).join(' '))
         }
 
         utterance.onboundary = (event) => {
@@ -1170,15 +1190,17 @@ export default function useInterviewVoice({
           const boundaryEnd = event.charLength > 0
             ? event.charIndex + event.charLength
             : nextSpace < 0 ? chunk.length : nextSpace
+          if (boundaryEnd <= lastVisibleCharIndex) return
+          lastVisibleCharIndex = boundaryEnd
           const spokenPart = chunk.slice(0, boundaryEnd).trim()
           if (!spokenPart) return
-          setSpokenTranscript([prefix, spokenPart].filter(Boolean).join(' '))
+          setVisibleSpokenText([prefix, spokenPart].filter(Boolean).join(' '))
         }
 
         utterance.onend = () => {
           if (currentUtteranceRef.current !== utterance) return
           completedChunks.push(chunk)
-          setSpokenTranscript(completedChunks.join(' '))
+          setVisibleSpokenText(completedChunks.join(' '))
           currentUtteranceRef.current = null
           speakChunk(index + 1)
         }
@@ -1231,6 +1253,9 @@ export default function useInterviewVoice({
 
     clearSpeechTimers()
 
+    setVisibleSpokenText('')
+    setSpeechRevealActive(false)
+    setSpeechResponseText('')
     setPartialTranscript('')
     setVoiceState('processing')
     setNotice('')
@@ -1501,7 +1526,9 @@ export default function useInterviewVoice({
     speakerEnabled,
     voiceState,
     partialTranscript,
-    spokenTranscript,
+    visibleSpokenText,
+    speechRevealActive,
+    speechResponseText,
     setVoiceState,
     notice,
     setNotice,

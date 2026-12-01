@@ -167,16 +167,10 @@ function loadSavedAppState() {
     const activeChatId = chats.some((chat) => chat.id === parsed.activeChatId)
       ? parsed.activeChatId
       : chats[0].id
-    const activeChat = chats.find((chat) => chat.id === activeChatId) || chats[0]
-    const validViews = ['chat', 'interview']
-    const savedView = validViews.includes(parsed.activeView)
-      ? parsed.activeView
-      : activeChat.mode
     const scrollTop = Number(parsed.scrollTop)
     return {
       chats,
       activeChatId,
-      activeView: savedView,
       scrollTop: Number.isFinite(scrollTop) && scrollTop >= 0 ? scrollTop : 0,
     }
   } catch {
@@ -184,7 +178,7 @@ function loadSavedAppState() {
   }
 }
 
-function WorkspaceApp({ pathname, navigate }) {
+function WorkspaceApp({ pathname, navigate, replaceRoute }) {
   const { isLoaded, isSignedIn, getToken } = useAuth()
   const { signOut, openUserProfile } = useClerk()
   const { user } = useUser()
@@ -201,11 +195,8 @@ function WorkspaceApp({ pathname, navigate }) {
     ? initialAppState?.chats?.find((chat) =>
       !chat.temporary
       && chat.mode === initialRoute.page
-      && (
-        initialRoute.chatId
-          ? encodeURIComponent(chat.id) === initialRoute.chatId
-          : initialRoute.page === 'interview'
-      )
+      && initialRoute.chatId
+      && encodeURIComponent(chat.id) === initialRoute.chatId
     )
     : null
   const [routeStartupChat] = useState(() => {
@@ -218,12 +209,6 @@ function WorkspaceApp({ pathname, navigate }) {
     const savedChats = initialAppState?.chats ?? []
     return routeStartupChat ? [routeStartupChat, ...savedChats] : (savedChats.length ? savedChats : [createChat()])
   })
-  const initialSavedChat = initialAppState?.chats?.find(
-    (chat) => chat.id === initialAppState?.activeChatId
-  )
-  const initialPageWasWelcome = Boolean(
-    initialSavedChat && (!Array.isArray(initialSavedChat.messages) || initialSavedChat.messages.length === 0)
-  )
   const initialActiveChatId = routeStartupChat?.id
     ?? initialRouteSavedChat?.id
     ?? initialActiveSavedChat?.id
@@ -267,9 +252,9 @@ function WorkspaceApp({ pathname, navigate }) {
   const [toast, setToast] = useState('')
   const [activeView, setActiveView] = useState(() => {
     if (initialRoute.page === 'chat' || initialRoute.page === 'interview') return initialRoute.page
-    return initialPageWasWelcome ? 'chat' : (initialAppState?.activeView ?? 'chat')
+    return 'chat'
   })
-  const [showLanding, setShowLanding] = useState(() => initialRoute.page === 'landing')
+  const [routeReadyPath, setRouteReadyPath] = useState(pathname)
   const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState(false)
   const [renameOpen, setRenameOpen] = useState(false)
   const [renameDraft, setRenameDraft] = useState('')
@@ -293,6 +278,8 @@ function WorkspaceApp({ pathname, navigate }) {
       }
     },
   })
+  const cancelComposerSpeechInput = speechInput.cancelListening
+  const interviewMicHandoffTimerRef = useRef(null)
   const mobileKeyboardOpenRef = useRef(false)
   const keyboardBaselineHeightRef = useRef(0)
   const viewportUpdateHandlerRef = useRef(null)
@@ -305,26 +292,59 @@ function WorkspaceApp({ pathname, navigate }) {
   const handleSelectChatRef = useRef(null)
   const pathnameRef = useRef(pathname)
   const routePathRef = useRef(pathname)
+  const previousRouteRef = useRef(initialRoute)
   const noIdChatRef = useRef(
-    initialRoute.page === 'chat' && !initialRoute.chatId ? routeStartupChat : null
+    (initialRoute.page === 'chat' || initialRoute.page === 'interview')
+      && !initialRoute.chatId
+      ? routeStartupChat
+      : null
   )
-  const activeViewRef = useRef(activeView)
 
   useEffect(() => {
     chatsRef.current = chats
   }, [chats])
   useEffect(() => {
     pathnameRef.current = pathname
-    activeViewRef.current = activeView
-  }, [pathname, activeView])
+  }, [pathname])
+  useEffect(() => () => {
+    window.clearTimeout(interviewMicHandoffTimerRef.current)
+    interviewMicHandoffTimerRef.current = null
+  }, [])
   const toastTimerRef = useRef(null)
   const sidebarRef = useRef(null)
   const socialPopoverRef = useRef(null)
   const accountPopoverRef = useRef(null)
-  const scrollTopRef = useRef(initialAppState?.scrollTop ?? 0)
+  const scrollTopRef = useRef(
+    initialRouteSavedChat?.id === initialAppState?.activeChatId
+      ? initialAppState?.scrollTop ?? 0
+      : 0
+  )
   const hasRestoredScrollRef = useRef(false)
 
-  const activeChat = chats.find((chat) => chat.id === activeChatId) ?? chats[0]
+  const currentRoute = getWorkspaceRoute(pathname)
+  const currentView = currentRoute.page === 'chat' || currentRoute.page === 'interview'
+    ? currentRoute.page
+    : activeView
+  const routeChat = currentRoute.page === 'chat' || currentRoute.page === 'interview'
+    ? currentRoute.chatId
+      ? chats.find((chat) =>
+        !chat.temporary
+        && chat.mode === currentRoute.page
+        && encodeURIComponent(chat.id) === currentRoute.chatId
+      )
+      : routeReadyPath === pathname
+        ? chats.find((chat) =>
+          !chat.temporary
+          && chat.id === activeChatId
+          && chat.mode === currentRoute.page
+        )
+        : null
+    : null
+  const routePending = (currentRoute.page === 'chat' || currentRoute.page === 'interview')
+    && !routeChat
+  const activeChat = currentRoute.page === 'chat' || currentRoute.page === 'interview'
+    ? routeChat ?? null
+    : chats.find((chat) => chat.id === activeChatId) ?? chats[0]
   const accountDisplayName = (() => {
     const first = user?.firstName?.trim() || ''
     const last = user?.lastName?.trim() || ''
@@ -344,13 +364,13 @@ function WorkspaceApp({ pathname, navigate }) {
   const closeAccountMenu = useCallback(() => {
     setAccountOpen(false)
     if (getWorkspaceRoute(pathname).page === 'account') {
-      navigate(getActiveWorkspacePath(), { replace: true })
+      replaceRoute(getActiveWorkspacePath())
     }
-  }, [pathname, navigate, getActiveWorkspacePath])
+  }, [pathname, replaceRoute, getActiveWorkspacePath])
   const closeSettings = useCallback(() => {
     setSettingsOpen(false)
-    navigate(getActiveWorkspacePath(), { replace: true })
-  }, [navigate, getActiveWorkspacePath])
+    replaceRoute(getActiveWorkspacePath())
+  }, [replaceRoute, getActiveWorkspacePath])
   const openAccountProfile = useCallback(() => {
     setAccountOpen(false)
     setSettingsOpen(false)
@@ -413,19 +433,18 @@ function WorkspaceApp({ pathname, navigate }) {
 
   useEffect(() => {
     const route = getWorkspaceRoute(pathname)
+    setRouteReadyPath(pathname)
     if (routePathRef.current !== pathname) {
       routePathRef.current = pathname
       noIdChatRef.current = null
     }
 
-    setShowLanding(route.page === 'landing')
     setSettingsOpen(route.page === 'settings')
     setAccountOpen(route.page === 'account')
 
     if (route.page === 'account-profile') return
     if (route.page !== 'chat' && route.page !== 'interview') return
 
-    setShowLanding(false)
     setActiveView(route.page)
     const matchingChat = route.chatId
       ? chatsRef.current.find((chat) =>
@@ -437,15 +456,13 @@ function WorkspaceApp({ pathname, navigate }) {
     if (route.chatId && !matchingChat && (!isLoaded || isSignedIn)) return
 
     let selectedChat = matchingChat
-    if (!route.chatId && route.page === 'chat') {
+    if (!route.chatId) {
       selectedChat = noIdChatRef.current
       if (!selectedChat) {
-        selectedChat = createChat('chat')
+        selectedChat = createChat(route.page)
         noIdChatRef.current = selectedChat
         setChats((previous) => [selectedChat, ...previous])
       }
-    } else if (!route.chatId && route.page === 'interview') {
-      selectedChat = chatsRef.current.find((chat) => !chat.temporary && chat.mode === route.page)
     }
 
     if (selectedChat) {
@@ -453,7 +470,7 @@ function WorkspaceApp({ pathname, navigate }) {
         handleSelectChatRef.current?.(selectedChat.id, false)
       }
       if (!route.chatId || encodeURIComponent(selectedChat.id) !== route.chatId) {
-        navigate(getChatPath(selectedChat), { replace: true })
+        replaceRoute(getChatPath(selectedChat))
       }
       return
     }
@@ -470,8 +487,36 @@ function WorkspaceApp({ pathname, navigate }) {
     hasRestoredScrollRef.current = true
     shouldAutoScrollRef.current = true
     setShowScrollLatest(false)
-    navigate(getChatPath(freshChat), { replace: true })
-  }, [pathname, navigate, isLoaded, isSignedIn, clearComposerAttachments])
+    replaceRoute(getChatPath(freshChat))
+  }, [pathname, replaceRoute, isLoaded, isSignedIn, clearComposerAttachments])
+
+  useEffect(() => {
+    const route = getWorkspaceRoute(pathname)
+    const selectedChat = chatsRef.current.find((chat) => chat.id === activeChatIdRef.current)
+    const remainsInInterview = route.page === 'interview'
+      && route.chatId === encodeURIComponent(selectedChat?.id ?? '')
+    if (selectedChat?.mode !== 'interview' || remainsInInterview) return
+
+    abortControllerRef.current?.abort()
+    abortControllerRef.current = null
+    requestInProgressRef.current = false
+    setIsStreaming(false)
+    setInterviewVoiceState('idle')
+  }, [pathname])
+
+  useEffect(() => {
+    const previousRoute = previousRouteRef.current
+    const route = getWorkspaceRoute(pathname)
+    if (
+      previousRoute.page === 'interview'
+      && (route.page !== 'interview' || route.chatId !== previousRoute.chatId)
+    ) {
+      window.clearTimeout(interviewMicHandoffTimerRef.current)
+      interviewMicHandoffTimerRef.current = null
+      cancelComposerSpeechInput()
+    }
+    previousRouteRef.current = route
+  }, [pathname, cancelComposerSpeechInput])
 
   useEffect(() => {
     if (getWorkspaceRoute(pathname).page !== 'account-profile') {
@@ -480,14 +525,14 @@ function WorkspaceApp({ pathname, navigate }) {
     }
     if (!isLoaded) return
     if (!isSignedIn) {
-      navigate('/sign-in', { replace: true })
+      replaceRoute('/sign-in')
       return
     }
     if (!accountProfileOpenedRef.current) {
       accountProfileOpenedRef.current = true
       openUserProfile()
     }
-  }, [pathname, isLoaded, isSignedIn, navigate, openUserProfile])
+  }, [pathname, isLoaded, isSignedIn, replaceRoute, openUserProfile])
 
   // Load server history only for a verified, signed-in Clerk user.
   // Guest conversations remain temporary and are never migrated to an account.
@@ -496,11 +541,7 @@ function WorkspaceApp({ pathname, navigate }) {
 
     if (!isLoaded) return () => { cancelled = true }
     const route = getWorkspaceRoute(pathnameRef.current)
-    const routeMode = route.page === 'interview'
-      ? 'interview'
-      : route.page === 'chat'
-        ? 'chat'
-        : activeViewRef.current
+    const routeMode = route.page === 'interview' ? 'interview' : 'chat'
 
     if (!isSignedIn) {
       // A sessionStorage workspace is tab-scoped. Reset it whenever the prior
@@ -518,7 +559,7 @@ function WorkspaceApp({ pathname, navigate }) {
         activeChatIdRef.current = freshChat.id
         setActiveView(routeMode)
         if ((route.page === 'chat' || route.page === 'interview') && !route.chatId) {
-          navigate(getChatPath(freshChat), { replace: true })
+          replaceRoute(getChatPath(freshChat))
         }
         try {
           window.sessionStorage.setItem(WORKSPACE_OWNER_STORAGE_KEY, 'guest')
@@ -530,7 +571,7 @@ function WorkspaceApp({ pathname, navigate }) {
         activeChatIdRef.current = freshChat.id
         setActiveView(routeMode)
         if ((route.page === 'chat' || route.page === 'interview') && !route.chatId) {
-          navigate(getChatPath(freshChat), { replace: true })
+          replaceRoute(getChatPath(freshChat))
         }
       }
       return () => { cancelled = true }
@@ -549,7 +590,7 @@ function WorkspaceApp({ pathname, navigate }) {
         activeChatIdRef.current = freshChat.id
         setActiveView(routeMode)
         if ((route.page === 'chat' || route.page === 'interview') && !route.chatId) {
-          navigate(getChatPath(freshChat), { replace: true })
+          replaceRoute(getChatPath(freshChat))
         }
       }
       window.sessionStorage.setItem(WORKSPACE_OWNER_STORAGE_KEY, accountOwner)
@@ -579,17 +620,20 @@ function WorkspaceApp({ pathname, navigate }) {
         if (cancelled) return
 
         const currentRoute = getWorkspaceRoute(pathnameRef.current)
-        const currentRouteMode = currentRoute.page === 'interview'
-          ? 'interview'
-          : currentRoute.page === 'chat'
-            ? 'chat'
-            : activeViewRef.current
+        const currentRouteMode = currentRoute.page === 'interview' ? 'interview' : 'chat'
         const requestedChat = currentRoute.chatId
           ? completeChats.find((chat) =>
             chat.mode === currentRouteMode && encodeURIComponent(chat.id) === currentRoute.chatId
           )
           : null
-        const welcomeChat = requestedChat ?? createChat(currentRouteMode)
+        const localRequestedChat = currentRoute.chatId
+          ? chatsRef.current.find((chat) =>
+            !chat.temporary
+            && chat.mode === currentRouteMode
+            && encodeURIComponent(chat.id) === currentRoute.chatId
+          )
+          : null
+        const welcomeChat = requestedChat ?? localRequestedChat ?? createChat(currentRouteMode)
         setChats([welcomeChat, ...completeChats.filter((chat) => chat.id !== welcomeChat.id)])
         setActiveChatId(welcomeChat.id)
         activeChatIdRef.current = welcomeChat.id
@@ -600,7 +644,7 @@ function WorkspaceApp({ pathname, navigate }) {
         scrollTopRef.current = 0
         hasRestoredScrollRef.current = true
         if (currentRoute.page === 'chat' || currentRoute.page === 'interview') {
-          navigate(getChatPath(welcomeChat), { replace: true })
+          replaceRoute(getChatPath(welcomeChat))
         }
       } catch (error) {
         console.error('Could not load MongoDB chat history:', error)
@@ -614,7 +658,7 @@ function WorkspaceApp({ pathname, navigate }) {
     isSignedIn,
     user?.id,
     authenticatedHistoryRequest,
-    navigate,
+    replaceRoute,
     clearComposerAttachments,
   ])
 
@@ -747,12 +791,14 @@ function WorkspaceApp({ pathname, navigate }) {
       try {
         const savedChats = chats.filter((chat) => !chat.temporary)
         const savedActiveChat = savedChats.find((chat) => chat.id === activeChatId) ?? savedChats[0]
-        const activeChatIsSaved = savedActiveChat?.id === activeChatId
+        const route = getWorkspaceRoute(pathname)
+        const activeChatIsCurrentRoute = savedActiveChat?.id === activeChatId
+          && (route.page === 'chat' || route.page === 'interview')
+          && route.chatId === encodeURIComponent(activeChatId)
         window.sessionStorage.setItem(APP_STATE_STORAGE_KEY, JSON.stringify({
           chats: savedChats,
           activeChatId: savedActiveChat?.id ?? null,
-          activeView: activeChatIsSaved ? activeView : (savedActiveChat?.mode ?? 'chat'),
-          scrollTop: activeChatIsSaved ? scrollTopRef.current : 0,
+          scrollTop: activeChatIsCurrentRoute ? scrollTopRef.current : 0,
         }))
       } catch {
         // Keep the app usable if browser storage is unavailable or full.
@@ -761,7 +807,7 @@ function WorkspaceApp({ pathname, navigate }) {
     saveWorkspace()
     window.addEventListener('pagehide', saveWorkspace)
     return () => window.removeEventListener('pagehide', saveWorkspace)
-  }, [chats, activeChatId, activeView, isLoaded, isSignedIn])
+  }, [chats, activeChatId, isLoaded, isSignedIn, pathname])
 
   function handleMessagesScroll() {
     const container = messagesContainerRef.current
@@ -881,7 +927,6 @@ function WorkspaceApp({ pathname, navigate }) {
       clearComposerAttachments()
       setEditingMessage(null)
       setActiveView(nextChat.mode)
-      setShowLanding(false)
       navigate(getChatPath(nextChat), { replace: true })
       abortControllerRef.current?.abort()
       abortControllerRef.current = null
@@ -999,7 +1044,6 @@ function WorkspaceApp({ pathname, navigate }) {
 
   function handleNewChat(nextView = 'chat', options = {}) {
     const nextMode = nextView === 'interview' ? 'interview' : 'chat'
-    setShowLanding(false)
     setActiveView(nextMode)
     setRenameOpen(false)
     setActiveMessageAction(null)
@@ -1031,7 +1075,6 @@ function WorkspaceApp({ pathname, navigate }) {
   const handleSelectChat = useCallback((chatId, updateRoute = true) => {
     const selectedChat = chatsRef.current.find((chat) => chat.id === chatId)
     const nextMode = selectedChat?.mode === 'interview' ? 'interview' : 'chat'
-    setShowLanding(false)
     setActiveView(nextMode)
     setRenameOpen(false)
     setActiveMessageAction(null)
@@ -1079,6 +1122,7 @@ function WorkspaceApp({ pathname, navigate }) {
     if (
       (!userMessage && !selectedAttachments.length) ||
       requestInProgressRef.current ||
+      routePending ||
       !chatId ||
       (selectedChat?.mode === 'interview' && (isStreaming || ['speaking', 'settling'].includes(interviewVoiceState)))
     ) return
@@ -1260,10 +1304,15 @@ shouldAutoScrollRef.current =
   }
 
   function toggleComposerMicrophone() {
-    if (activeView === 'interview' && !speechInput.listening) {
+    if (currentView === 'interview' && !speechInput.listening) {
       const pausedInterviewMic = interviewTextInputMicControlRef.current?.()
       if (pausedInterviewMic) {
-        window.setTimeout(() => speechInput.startListening(), 250)
+        window.clearTimeout(interviewMicHandoffTimerRef.current)
+        const interviewPath = window.location.pathname
+        interviewMicHandoffTimerRef.current = window.setTimeout(() => {
+          interviewMicHandoffTimerRef.current = null
+          if (window.location.pathname === interviewPath) speechInput.startListening()
+        }, 250)
         return
       }
     }
@@ -1289,7 +1338,7 @@ shouldAutoScrollRef.current =
   function submitComposer(event) {
     event?.preventDefault()
     const text = message.trim()
-    if ((!text && !composerAttachments.length) || isStreaming || (activeView === 'interview' && ['speaking', 'settling'].includes(interviewVoiceState))) return
+    if ((!text && !composerAttachments.length) || isStreaming || routePending || (currentView === 'interview' && ['speaking', 'settling'].includes(interviewVoiceState))) return
     sendMessage(text, undefined, composerAttachments)
   }
 
@@ -1307,7 +1356,7 @@ shouldAutoScrollRef.current =
   function handleKeyDown(event) {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
-    if (!isStreaming && !(activeView === 'interview' && ['speaking', 'settling'].includes(interviewVoiceState))) {
+    if (!isStreaming && !routePending && !(currentView === 'interview' && ['speaking', 'settling'].includes(interviewVoiceState))) {
       sendMessage(message, undefined, composerAttachments)
     }
     }
@@ -1319,7 +1368,7 @@ shouldAutoScrollRef.current =
     .filter((chat) => chat.title.toLowerCase().includes(searchQuery.toLowerCase()))
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt)
 
-  if (showLanding) {
+  if (getWorkspaceRoute(pathname).page === 'landing') {
     return (
       <LandingPage
         onStart={handleNewChat}
@@ -1337,7 +1386,6 @@ shouldAutoScrollRef.current =
         onCloseAccountMenu={closeAccountMenu}
         onOpenAccount={openAccountProfile}
         onOpenSavedMemory={() => {
-          setShowLanding(false)
           navigate(getActiveWorkspacePath())
           openSavedMemories()
         }}
@@ -1345,7 +1393,6 @@ shouldAutoScrollRef.current =
         onSignOut={handleSignOut}
         onRecentChats={() => {
           closeAccountMenu()
-          setShowLanding(false)
           navigate(getActiveWorkspacePath())
         }}
         onSend={(text, attachments) => {
@@ -1420,7 +1467,7 @@ shouldAutoScrollRef.current =
 
         <div className="sidebar-scroll-area">
           <div className="sidebar-top">
-            <button type="button" className={`sidebar-new-chat ${activeView === 'chat' ? 'active' : ''}`} onClick={() => { handleNewChat('chat'); closeMobileNav() }}>
+            <button type="button" className={`sidebar-new-chat ${currentView === 'chat' ? 'active' : ''}`} onClick={() => { handleNewChat('chat'); closeMobileNav() }}>
               <Plus size={18} />
               {(sidebarExpanded || mobileNavOpen) && <span>New chat</span>}
             </button>
@@ -1430,11 +1477,10 @@ shouldAutoScrollRef.current =
                 <button
                   type="button"
                   key={label}
-                  className={`nav-rail-item ${label === 'Interview Mode' && activeView === 'interview' ? 'active' : ''}`}
+                  className={`nav-rail-item ${label === 'Interview Mode' && currentView === 'interview' ? 'active' : ''}`}
                   aria-label={label}
                   onClick={() => {
                     if (label === 'Home') {
-                      setShowLanding(true)
                       navigate('/')
                       closeMobileNav()
                       setSocialOpen(false)
@@ -1653,8 +1699,8 @@ shouldAutoScrollRef.current =
           <div className="workspace-heading">
             <span className="workspace-heading-icon"><TrishulMark size={17} /></span>
             <span>
-              <strong>{activeView === 'interview' ? 'Interview Mode' : (activeChat?.title === 'New chat' ? 'Siva-AI' : activeChat?.title)}</strong>
-              <small>{activeView === 'interview' ? 'Your AI Interview Partner' : 'Your AI workspace'}</small>
+              <strong>{currentView === 'interview' ? 'Interview Mode' : (activeChat?.title === 'New chat' ? 'Siva-AI' : activeChat?.title)}</strong>
+              <small>{currentView === 'interview' ? 'Your AI Interview Partner' : 'Your AI workspace'}</small>
             </span>
           </div>
           {messages.length === 0 ? (
@@ -1662,6 +1708,7 @@ shouldAutoScrollRef.current =
               type="button"
               className={`temporary-chat-toggle ${activeChat?.temporary ? 'active' : ''}`}
               onClick={toggleTemporaryChat}
+              disabled={!activeChat || routePending}
               aria-label={activeChat?.temporary ? 'Turn temporary chat off' : 'Turn temporary chat on'}
               aria-pressed={activeChat?.temporary === true}
               title={activeChat?.temporary ? 'Turn temporary chat off' : 'Turn temporary chat on'}
@@ -1707,7 +1754,7 @@ shouldAutoScrollRef.current =
                   <button type="button" role="menuitem" onClick={() => { openRenameDialog(activeChat); setIsActiveChatMenuOpen(false) }}>
                     <Pencil size={15} /> Rename chat
                   </button>
-                  <button type="button" role="menuitem" className="delete-option" onClick={() => { setDeleteChatId(activeChat.id); setIsActiveChatMenuOpen(false) }}>
+                  <button type="button" role="menuitem" className="delete-option" onClick={() => { if (activeChat?.id) setDeleteChatId(activeChat.id); setIsActiveChatMenuOpen(false) }}>
                     <Trash2 size={15} /> Delete chat
                   </button>
                 </div>
@@ -1730,14 +1777,14 @@ shouldAutoScrollRef.current =
             <span>This chat isn't saved anywhere.</span>
           </div>
         )}
-        <section className={`chat-box ${activeView === 'interview' ? 'interview-chat-box' : ''} ${activeView === 'interview' && messages.some((item) => item.sender === 'user' || item.sender === 'ai') ? 'interview-chat-box-active' : ''}`}>
+        <section className={`chat-box ${currentView === 'interview' ? 'interview-chat-box' : ''} ${currentView === 'interview' && messages.some((item) => item.sender === 'user' || item.sender === 'ai') ? 'interview-chat-box-active' : ''}`}>
           <div
             className="messages-container"
             ref={messagesContainerRef}
             onScroll={handleMessagesScroll}
           >
-            <div className={`messages-content ${messages.length === 0 ? 'welcome-content' : ''} ${activeView === 'interview' ? 'interview-content' : ''}`}>
-              {activeView === 'interview' && (
+            <div className={`messages-content ${messages.length === 0 ? 'welcome-content' : ''} ${currentView === 'interview' ? 'interview-content' : ''}`}>
+              {currentView === 'interview' && !routePending && (
                 <InterviewExperience
                   key={`${activeChat?.id}-${isSignedIn ? user?.id || 'signed-in' : 'guest'}`}
                   chatId={activeChat?.id}
@@ -1756,7 +1803,7 @@ shouldAutoScrollRef.current =
                   interviewVoiceState={interviewVoiceState}
                 />
               )}
-              {messages.length === 0 && activeView !== 'interview' ? (
+              {messages.length === 0 && currentView !== 'interview' ? (
                 <div className="welcome">
                   <div className="welcome-brand-mark" aria-hidden="true">
                     <TrishulMark size={25} strokeWidth={1.7} />
@@ -1784,7 +1831,7 @@ shouldAutoScrollRef.current =
                     </button>
                   </div>
                 </div>
-              ) : messages.length > 0 && activeView !== 'interview' ? (
+              ) : messages.length > 0 && currentView !== 'interview' ? (
                 <div className="message-list">
                   {messages.map((msg, index) => (
                     <div
@@ -1871,7 +1918,7 @@ shouldAutoScrollRef.current =
                               >
                                 {msg.text}
                               </ReactMarkdown>
-                            ) : isStreaming && index === messages.length - 1 && activeView !== 'interview' ? (
+                            ) : isStreaming && index === messages.length - 1 && currentView !== 'interview' ? (
                               <span className="typing-indicator" role="status" aria-label="Siva-AI is thinking" aria-live="polite">
                                 <span /><span /><span />
                               </span>
@@ -1932,7 +1979,7 @@ shouldAutoScrollRef.current =
             </div>
           </div>
 
-          {showScrollLatest && messages.length > 0 && activeView !== 'interview' && (
+          {showScrollLatest && messages.length > 0 && currentView !== 'interview' && (
             <button
               type="button"
               className="scroll-latest-button"
@@ -1958,7 +2005,7 @@ shouldAutoScrollRef.current =
             />
             <textarea
               ref={textareaRef}
-              placeholder={activeView === 'interview'
+              placeholder={currentView === 'interview'
                 ? isStreaming
                   ? 'Siva is preparing a question…'
                   : ['speaking', 'settling'].includes(interviewVoiceState)
@@ -1968,7 +2015,7 @@ shouldAutoScrollRef.current =
               value={message}
               onChange={handleChange}
               onKeyDown={handleKeyDown}
-              disabled={activeView === 'interview' && (isStreaming || ['speaking', 'settling'].includes(interviewVoiceState))}
+              disabled={routePending || (currentView === 'interview' && (isStreaming || ['speaking', 'settling'].includes(interviewVoiceState)))}
               onFocus={() => {
                 if (!mobileKeyboardOpenRef.current) {
                   keyboardBaselineHeightRef.current = window.visualViewport?.height ?? window.innerHeight
@@ -1984,7 +2031,7 @@ shouldAutoScrollRef.current =
             className={`composer-mic-button${speechInput.listening ? ' is-listening' : ''}`}
             aria-label={speechInput.listening ? 'Stop voice input' : 'Start voice input'}
             aria-pressed={speechInput.listening}
-            disabled={isStreaming || (activeView === 'interview' && ['speaking', 'settling'].includes(interviewVoiceState))}
+            disabled={routePending || isStreaming || (currentView === 'interview' && ['speaking', 'settling'].includes(interviewVoiceState))}
             onClick={toggleComposerMicrophone}
             >
             {speechInput.listening ? <MicOff size={18} /> : <Mic size={18} />}
@@ -2003,7 +2050,7 @@ shouldAutoScrollRef.current =
               <button
                 type="submit"
                 className="composer-send-button"
-                disabled={(!message.trim() && !composerAttachments.length) || (activeView === 'interview' && ['speaking', 'settling'].includes(interviewVoiceState))}
+                disabled={routePending || (!message.trim() && !composerAttachments.length) || (currentView === 'interview' && ['speaking', 'settling'].includes(interviewVoiceState))}
                 aria-label="Send message"
               >
                 <ArrowUp size={19} />
@@ -2158,6 +2205,13 @@ function App() {
     }
     setPath(window.location.pathname)
   }, [])
+  const replaceRoute = useCallback((nextPath) => {
+    const currentPath = `${window.location.pathname}${window.location.search}`
+    if (currentPath !== nextPath) {
+      window.history.replaceState(null, '', nextPath)
+    }
+    setPath(window.location.pathname)
+  }, [])
 
   useEffect(() => {
     const handlePopState = () => {
@@ -2284,7 +2338,7 @@ function App() {
     )
   }
 
-  return <WorkspaceApp pathname={path} navigate={navigate} />
+  return <WorkspaceApp pathname={path} navigate={navigate} replaceRoute={replaceRoute} />
 }
 
 export default App
