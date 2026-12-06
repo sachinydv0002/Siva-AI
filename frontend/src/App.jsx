@@ -1623,16 +1623,16 @@ shouldAutoScrollRef.current =
           {socialOpen && (
             <div className="nav-popover social-popover" ref={socialPopoverRef}>
               <div className="popover-heading">Find me online</div>
-              <a href="https://github.com/sachinydv0002" target="_blank" rel="noreferrer">
+              <a href="" target="_blank" rel="noreferrer">
                 <Code2 size={16} /><span>GitHub</span><ExternalLink size={12} />
               </a>
-              <a href="https://www.linkedin.com/in/sachinydv0002/" target="_blank" rel="noreferrer">
+              <a href="" target="_blank" rel="noreferrer">
                 <Users size={16} /><span>LinkedIn</span><ExternalLink size={12} />
               </a>
-              <a href="https://leetcode.com/sachinydv0002" target="_blank" rel="noreferrer">
+              <a href="" target="_blank" rel="noreferrer">
                 <Code2 size={16} /><span>LeetCode</span><ExternalLink size={12} />
               </a>
-              <a href="https://www.youtube.com/@sachinydv0002-sde" target="_blank" rel="noreferrer">
+              <a href="" target="_blank" rel="noreferrer">
                 <Square size={16} /><span>YouTube</span><ExternalLink size={12} />
               </a>
             </div>
